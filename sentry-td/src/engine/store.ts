@@ -8,13 +8,19 @@ import type {
   LevelDefinition,
   DamageNumber,
   EnemyType,
+  WavePerformanceMetrics,
 } from './types';
 import { processSpawning, checkWaveAdvance, updateEnemyMovement } from './WaveSpawner';
 import {
   createPerformanceMetrics,
   updateMetrics,
-  type WavePerformanceMetrics,
 } from './SmartWaveManager';
+import {
+  saveToSlot,
+  loadFromSlot,
+  deleteSlot,
+  saveAutoSave,
+} from './SaveSystem';
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -457,6 +463,10 @@ interface EngineStore {
   // Save/Load
   saveGame: () => import('./types').SaveGame;
   loadGame: (save: import('./types').SaveGame) => void;
+  saveToSlot: (slot: number) => boolean;
+  loadFromSlot: (slot: number) => boolean;
+  deleteSlot: (slot: number) => boolean;
+  autoSave: () => boolean;
 
   // Tower upgrade / sell
   upgradeTower: (towerId: string) => void;
@@ -555,6 +565,11 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
       waveProgress: s.waveProgress,
       currentSpawnIndex: s.currentSpawnIndex,
       currentSpawnCount: s.currentSpawnCount,
+      spawnTimer: s.spawnTimer,
+      waveActive: s.waveActive,
+      dynamicWaves: s.dynamicWaves,
+      performanceMetrics: s.performanceMetrics,
+      useSmartWaves: s.useSmartWaves,
     };
   },
 
@@ -569,7 +584,31 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
       waveProgress: save.waveProgress,
       currentSpawnIndex: save.currentSpawnIndex,
       currentSpawnCount: save.currentSpawnCount,
+      spawnTimer: save.spawnTimer ?? 0,
+      waveActive: save.waveActive ?? false,
+      dynamicWaves: save.dynamicWaves ?? [],
+      performanceMetrics: save.performanceMetrics ?? createPerformanceMetrics(),
+      useSmartWaves: save.useSmartWaves ?? true,
     });
+  },
+
+  saveToSlot: (slot) => {
+    const save = get().saveGame();
+    return saveToSlot(slot, save);
+  },
+
+  loadFromSlot: (slot) => {
+    const save = loadFromSlot(slot);
+    if (!save) return false;
+    get().loadGame(save);
+    return true;
+  },
+
+  deleteSlot: (slot) => deleteSlot(slot),
+
+  autoSave: () => {
+    const save = get().saveGame();
+    return saveAutoSave(save);
   },
 
   // ── Tower upgrade / sell ───────────────────────────────────────────────

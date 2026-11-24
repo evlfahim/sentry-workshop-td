@@ -180,6 +180,20 @@ export interface LevelDefinition {
   enemyTypes: EnemyType[];
 }
 
+// Performance metrics for adaptive wave system
+export interface WavePerformanceMetrics {
+  totalKills: number;
+  totalGoldEarned: number;
+  totalGoldSpent: number;
+  livesLost: number;
+  totalDamageDealt: number;
+  waveCompletionTime: number; // seconds to complete current wave
+  waveStartTime: number; // when current wave started
+  currentWaveIndex: number;
+  enemiesSpawnedThisWave: number;
+  enemiesKilledThisWave: number;
+}
+
 // Save game state
 export interface SaveGame {
   version: number;
@@ -193,6 +207,11 @@ export interface SaveGame {
   waveProgress: number;
   currentSpawnIndex: number;
   currentSpawnCount: number;
+  spawnTimer?: number;
+  waveActive?: boolean;
+  dynamicWaves?: WaveDefinition[];
+  performanceMetrics?: WavePerformanceMetrics;
+  useSmartWaves?: boolean;
 }
 
 // Engine events (for React integration)

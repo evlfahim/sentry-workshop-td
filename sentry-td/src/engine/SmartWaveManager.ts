@@ -1,19 +1,6 @@
-import type { WaveDefinition, EnemyType, Vec2 } from './types';
+import type { WaveDefinition, EnemyType, Vec2, WavePerformanceMetrics } from './types';
 
-// ─── Performance metrics tracked by the wave manager ─────────────────────────
-
-export interface WavePerformanceMetrics {
-  totalKills: number;
-  totalGoldEarned: number;
-  totalGoldSpent: number;
-  livesLost: number;
-  totalDamageDealt: number;
-  waveCompletionTime: number; // seconds to complete current wave
-  waveStartTime: number; // when current wave started
-  currentWaveIndex: number;
-  enemiesSpawnedThisWave: number;
-  enemiesKilledThisWave: number;
-}
+// ─── Performance metrics helpers ──────────────────────────────────────────────
 
 export function createPerformanceMetrics(): WavePerformanceMetrics {
   return {
@@ -29,8 +16,6 @@ export function createPerformanceMetrics(): WavePerformanceMetrics {
     enemiesKilledThisWave: 0,
   };
 }
-
-// ─── Adaptive difficulty parameters ──────────────────────────────────────────
 
 interface DifficultyParams {
   spawnRateMultiplier: number; // 0.5 = half speed, 2.0 = double speed

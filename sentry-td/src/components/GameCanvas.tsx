@@ -1,9 +1,15 @@
-import { useRef, useEffect, useCallback } from 'react';
+import { useRef, useEffect, useCallback, useState } from 'react';
 import { useEngineStore } from '../engine/store';
 import { CanvasRenderer } from '../engine/CanvasRenderer';
 import { LEVELS } from '../engine/levels';
 import { isValidPlacement, getOccupiedCells } from '../engine/Path';
 import { generateAllWaves } from '../engine/SmartWaveManager';
+import {
+  listSaves,
+  getSlotMetadata,
+  downloadSave,
+  readSaveFromFile,
+} from '../engine/SaveSystem';
 
 interface GameCanvasProps {
   _onStartLevel?: (levelIndex: number) => void;
@@ -14,6 +20,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<CanvasRenderer | null>(null);
   const hoveredCellRef = useRef<{ x: number; y: number } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Read all state from the store (these will trigger re-renders when changed)
   const gameState = useEngineStore((s) => s.gameState);
@@ -36,11 +43,35 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
   const setSelectedTowerId = useEngineStore((s) => s.setSelectedTowerId);
   const upgradeTower = useEngineStore((s) => s.upgradeTower);
   const sellTower = useEngineStore((s) => s.sellTower);
+  const saveToSlot = useEngineStore((s) => s.saveToSlot);
+  const loadFromSlot = useEngineStore((s) => s.loadFromSlot);
+  const deleteSlot = useEngineStore((s) => s.deleteSlot);
+  const autoSave = useEngineStore((s) => s.autoSave);
 
-  // Set current wave in game state for HUD display
+  // Save slot metadata for UI display
+  const [saveSlots, setSaveSlots] = useState<number[]>([]);
+  const [saveMessage, setSaveMessage] = useState<string>('');
+
+  // Refresh save slot list periodically
   useEffect(() => {
-    useEngineStore.setState({ currentWave });
-  }, [currentWave]);
+    const refresh = () => setSaveSlots(listSaves());
+    refresh();
+    const interval = setInterval(refresh, 2000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Auto-save when game state changes significantly
+  useEffect(() => {
+    if (gameState.phase === 'playing' && gameState.running) {
+      autoSave();
+    }
+  }, [gameState.level, gameState.gold, gameState.lives, gameState.score]);
+
+  // Show brief save message
+  const flashMessage = useCallback((msg: string) => {
+    setSaveMessage(msg);
+    setTimeout(() => setSaveMessage(''), 2000);
+  }, []);
 
   // Initialize renderer once
   useEffect(() => {
@@ -252,6 +283,50 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
     return () => cancelAnimationFrame(rafId);
   }, [level, gameState, towers, enemies, projectiles, particles, damageNumbers, selectedTowerId, selectedTowerTypeId, shakeIntensity, currentWave]);
 
+  // ── Save / Load handlers ──────────────────────────────────────────────────
+
+  const handleExportSave = useCallback(() => {
+    const save = useEngineStore.getState().saveGame();
+    downloadSave(save, `sentry-td-level-${gameState.level}.json`);
+    flashMessage('Save exported as JSON');
+  }, [gameState.level, flashMessage]);
+
+  const handleImportSave = useCallback(async () => {
+    if (!fileInputRef.current) return;
+    fileInputRef.current.click();
+  }, []);
+
+  const handleFileChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const save = await readSaveFromFile(file);
+    if (save) {
+      useEngineStore.getState().loadGame(save);
+      flashMessage('Save loaded successfully');
+    } else {
+      flashMessage('Failed to load save file');
+    }
+    // Reset file input
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }, [flashMessage]);
+
+  const handleSlotSave = useCallback((slot: number) => {
+    const ok = saveToSlot(slot);
+    flashMessage(ok ? `Game saved to slot ${slot}` : `Failed to save to slot ${slot}`);
+  }, [saveToSlot, flashMessage]);
+
+  const handleSlotLoad = useCallback((slot: number) => {
+    const ok = loadFromSlot(slot);
+    flashMessage(ok ? `Game loaded from slot ${slot}` : `No save in slot ${slot}`);
+  }, [loadFromSlot, flashMessage]);
+
+  const handleSlotDelete = useCallback((slot: number) => {
+    const ok = deleteSlot(slot);
+    flashMessage(ok ? `Slot ${slot} cleared` : `Failed to clear slot ${slot}`);
+  }, [deleteSlot, flashMessage]);
+
+  // ── Render ────────────────────────────────────────────────────────────────
+
   // If no level loaded yet, show a loading state
   if (!level) {
     return (
@@ -351,7 +426,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
       />
 
       {/* Controls */}
-      <div className="flex gap-4">
+      <div className="flex flex-wrap gap-3 justify-center items-center">
         <button
           className="px-6 py-2 bg-purple-600 hover:bg-purple-700 rounded-lg font-semibold transition-colors"
           onClick={() =>
@@ -402,25 +477,84 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
         >
           {useSmartWaves ? 'Smart Waves: ON' : 'Smart Waves: OFF'}
         </button>
+
+        {/* Save / Load buttons */}
         <button
-          className="px-6 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-semibold transition-colors"
-          onClick={() => {
-            const save = useEngineStore.getState().saveGame();
-            const json = JSON.stringify(save, (_k, v) =>
-              v instanceof Set ? [...v] : v,
-            );
-            const blob = new Blob([json], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `sentry-td-level-${gameState.level}.json`;
-            a.click();
-            URL.revokeObjectURL(url);
-          }}
+          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-semibold transition-colors"
+          onClick={handleExportSave}
         >
-          Save Game
+          Export Save
         </button>
+        <button
+          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 rounded-lg font-semibold transition-colors"
+          onClick={handleImportSave}
+        >
+          Import Save
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={handleFileChange}
+        />
+
+        {/* Save slots */}
+        <div className="flex gap-2 items-center">
+          <span className="text-xs text-gray-400 font-semibold">Slots:</span>
+          {[1, 2, 3, 4, 5].map((slot) => {
+            const hasSave = saveSlots.includes(slot);
+            const meta = hasSave ? getSlotMetadata(slot) : null;
+            return (
+              <div key={slot} className="flex flex-col items-center">
+                <div className="flex gap-0.5">
+                  <button
+                    className={`w-7 h-7 rounded text-xs font-bold transition-colors ${
+                      hasSave
+                        ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                        : 'bg-gray-700 hover:bg-gray-600 text-gray-400'
+                    }`}
+                    onClick={() => handleSlotSave(slot)}
+                    title={`Save to slot ${slot}`}
+                  >
+                    {slot}
+                  </button>
+                  {hasSave && (
+                    <>
+                      <button
+                        className="w-7 h-7 rounded text-xs font-bold bg-green-600 hover:bg-green-700 text-white transition-colors"
+                        onClick={() => handleSlotLoad(slot)}
+                        title={`Load from slot ${slot}`}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        className="w-7 h-7 rounded text-xs font-bold bg-red-600 hover:bg-red-700 text-white transition-colors"
+                        onClick={() => handleSlotDelete(slot)}
+                        title={`Delete slot ${slot}`}
+                      >
+                        ×
+                      </button>
+                    </>
+                  )}
+                </div>
+                {hasSave && meta && (
+                  <span className="text-[9px] text-gray-500 mt-0.5">
+                    Lvl {meta.level}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
+
+      {/* Save message flash */}
+      {saveMessage && (
+        <div className="px-4 py-1 rounded bg-gray-800 border border-gray-600 text-sm text-gray-200 animate-pulse">
+          {saveMessage}
+        </div>
+      )}
 
       {/* Adaptive difficulty info */}
       {useSmartWaves && level && (
