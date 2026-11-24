@@ -415,6 +415,15 @@ export class CanvasRenderer {
         ctx.fill();
       }
 
+      // Subtle tower glow (pulsing)
+      const pulse = 0.05 + Math.sin(Date.now() * 0.003 + tx * 0.1) * 0.03;
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = towerType.color;
+      ctx.beginPath();
+      ctx.arc(tx, ty, TOWER_RADIUS + 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
       // Tower base
       ctx.fillStyle = towerType.color;
       ctx.beginPath();
@@ -493,6 +502,13 @@ export class CanvasRenderer {
         ctx.beginPath();
         ctx.arc(ex, drawY, r + 3, 0, Math.PI * 2);
         ctx.stroke();
+        // Ice crystal effect
+        ctx.globalAlpha = 0.3;
+        ctx.fillStyle = '#22d3ee';
+        ctx.beginPath();
+        ctx.arc(ex, drawY, r + 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
       }
       if (enemy.slowed > 0) {
         ctx.strokeStyle = '#a78bfa';
@@ -500,6 +516,13 @@ export class CanvasRenderer {
         ctx.beginPath();
         ctx.arc(ex, drawY, r + 2, 0, Math.PI * 2);
         ctx.stroke();
+        // Purple aura
+        ctx.globalAlpha = 0.2;
+        ctx.fillStyle = '#a78bfa';
+        ctx.beginPath();
+        ctx.arc(ex, drawY, r + 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
       }
 
       // HP bar
@@ -522,27 +545,70 @@ export class CanvasRenderer {
     for (const proj of projectiles) {
       if (!proj.alive) continue;
 
+      // Trail (fading line behind projectile)
+      ctx.globalAlpha = 0.3;
+      ctx.strokeStyle = proj.color;
+      ctx.lineWidth = proj.radius * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(proj.x, proj.y);
+      // Simple trail: draw a short line opposite to movement direction
+      ctx.lineTo(proj.x - (Math.random() - 0.5) * 4, proj.y - (Math.random() - 0.5) * 4);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      // Outer glow
+      ctx.globalAlpha = 0.4;
+      ctx.fillStyle = proj.color;
+      ctx.beginPath();
+      ctx.arc(proj.x, proj.y, proj.radius * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Main projectile
+      ctx.globalAlpha = 1;
       ctx.fillStyle = proj.color;
       ctx.beginPath();
       ctx.arc(proj.x, proj.y, proj.radius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Glow
-      ctx.fillStyle = proj.color + '40';
+      // Bright center
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.7;
       ctx.beginPath();
-      ctx.arc(proj.x, proj.y, proj.radius * 2, 0, Math.PI * 2);
+      ctx.arc(proj.x, proj.y, proj.radius * 0.4, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalAlpha = 1;
     }
 
     // ── Particles ──────────────────────────────────────────────────────────
     for (const p of particles) {
       if (!p.alive) continue;
       const alpha = p.life / p.maxLife;
+      const size = p.size * (0.3 + alpha * 0.7);
+
+      // Glow for larger particles
+      if (p.size > 3) {
+        ctx.globalAlpha = alpha * 0.3;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, size * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Main particle
       ctx.globalAlpha = alpha;
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, size, 0, Math.PI * 2);
       ctx.fill();
+
+      // Bright center for white/light particles
+      if (p.color === '#ffffff' || p.color === '#fbbf24') {
+        ctx.globalAlpha = alpha * 0.8;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, size * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
 

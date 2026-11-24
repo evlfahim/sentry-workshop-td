@@ -21,6 +21,7 @@ import {
   deleteSlot,
   saveAutoSave,
 } from './SaveSystem';
+import { playSound } from './SoundSystem';
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -76,6 +77,23 @@ function spawnHitParticles(
       maxLife: 0.3 + Math.random() * 0.3,
       color,
       size: 2 + Math.random() * 3,
+      alive: true,
+    });
+  }
+  // Add a few sparkle particles (smaller, faster, white)
+  for (let i = 0; i < Math.floor(count / 2); i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 50 + Math.random() * 60;
+    particles.push({
+      id: `ps-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0.15 + Math.random() * 0.15,
+      maxLife: 0.15 + Math.random() * 0.15,
+      color: '#ffffff',
+      size: 1 + Math.random() * 1.5,
       alive: true,
     });
   }
@@ -145,6 +163,93 @@ function spawnSplashParticles(
       alive: true,
     });
   }
+  // Add a flash ring
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2;
+    particles.push({
+      id: `pr-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+      x: x + Math.cos(angle) * radius * 0.5,
+      y: y + Math.sin(angle) * radius * 0.5,
+      vx: Math.cos(angle) * 80,
+      vy: Math.sin(angle) * 80,
+      life: 0.25,
+      maxLife: 0.25,
+      color: '#fbbf24',
+      size: 4,
+      alive: true,
+    });
+  }
+  return particles;
+}
+
+/** Spawn trail particles behind a moving enemy */
+function spawnTrailParticles(
+  x: number,
+  y: number,
+  color: string,
+): Particle[] {
+  return [{
+    id: `pt-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    x: x + (Math.random() - 0.5) * 6,
+    y: y + (Math.random() - 0.5) * 6,
+    vx: (Math.random() - 0.5) * 10,
+    vy: (Math.random() - 0.5) * 10,
+    life: 0.2,
+    maxLife: 0.2,
+    color,
+    size: 2 + Math.random() * 2,
+    alive: true,
+  }];
+}
+
+/** Spawn particles when an enemy reaches the base (lives lost) */
+function spawnBaseHitParticles(
+  x: number,
+  y: number,
+): Particle[] {
+  const particles: Particle[] = [];
+  for (let i = 0; i < 30; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 50 + Math.random() * 150;
+    particles.push({
+      id: `pb-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0.4 + Math.random() * 0.4,
+      maxLife: 0.4 + Math.random() * 0.4,
+      color: Math.random() > 0.5 ? '#ef4444' : '#fbbf24',
+      size: 3 + Math.random() * 5,
+      alive: true,
+    });
+  }
+  return particles;
+}
+
+/** Spawn a burst of particles for wave start announcement */
+function spawnWaveStartParticles(
+  x: number,
+  y: number,
+  count: number,
+): Particle[] {
+  const particles: Particle[] = [];
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 20 + Math.random() * 60;
+    particles.push({
+      id: `pw-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0.5 + Math.random() * 0.5,
+      maxLife: 0.5 + Math.random() * 0.5,
+      color: ['#22c55e', '#34d399', '#4ade80', '#86efac'][Math.floor(Math.random() * 4)],
+      size: 2 + Math.random() * 4,
+      alive: true,
+    });
+  }
   return particles;
 }
 
@@ -156,9 +261,10 @@ function updateTowers(
   enemies: Enemy[],
   level: LevelDefinition,
   dt: number,
-): { towers: Tower[]; projectiles: Projectile[] } {
+): { towers: Tower[]; projectiles: Projectile[]; sounds: string[] } {
   const newProjectiles: Projectile[] = [];
   const updatedTowers: Tower[] = [];
+  const sounds: string[] = [];
 
   for (const tower of towers) {
     let cooldown = tower.fireCooldown - dt;
@@ -216,6 +322,15 @@ function updateTowers(
             hitIds: new Set<string>(),
             splashRadius,
           });
+
+          // Play sound based on tower type
+          if (towerType.specialEffect === 'slow') {
+            sounds.push('slow');
+          } else if (towerType.specialEffect === 'piercing') {
+            sounds.push('pierce');
+          } else {
+            sounds.push('shoot');
+          }
         }
       } else {
         targetId = null;
@@ -230,7 +345,7 @@ function updateTowers(
     });
   }
 
-  return { towers: updatedTowers, projectiles: newProjectiles };
+  return { towers: updatedTowers, projectiles: newProjectiles, sounds };
 }
 
 /** Move projectiles and resolve collisions */
@@ -705,8 +820,16 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
     );
 
     // 2. Towers fire (finds targets, rotates turrets, creates projectiles)
-    const { towers: firedTowers, projectiles: newProjectiles } =
+    const { towers: firedTowers, projectiles: newProjectiles, sounds: towerSounds } =
       updateTowers(state.towers, movedEnemies, state.level, scaledDt);
+
+    // Play tower sounds (throttled to avoid audio spam)
+    if (towerSounds.length > 0) {
+      // Only play every 3rd tower sound to avoid audio overload
+      for (let i = 0; i < towerSounds.length; i += 3) {
+        playSound(towerSounds[i]);
+      }
+    }
 
     // 3. Projectiles move & collide (handles armor, splash, slow, piercing)
     const {
@@ -721,6 +844,7 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
     const deathParticles: Particle[] = [];
     let shakeAmount = 0;
     const newDamageNumbers: DamageNumber[] = [];
+    let baseHitParticles: Particle[] = [];
 
     const damagedEnemies = movedEnemies.map((enemy) => {
       const dmgEvent = damageEvents.find((e) => e.enemyId === enemy.id);
@@ -744,8 +868,9 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
               enemy.radius,
             ),
           );
-          // Screen shake on kill
-          shakeAmount = Math.min(shakeAmount + 3, 12);
+          // Screen shake on kill (stronger for bosses)
+          const isBoss = enemyType.id === 'boss';
+          shakeAmount = Math.min(shakeAmount + (isBoss ? 10 : 3), 15);
           // Damage number for kill
           newDamageNumbers.push({
             id: `dn-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
@@ -754,7 +879,7 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
             value: dmgEvent.damage,
             life: 1,
             maxLife: 1,
-            color: '#fbbf24',
+            color: isBoss ? '#dc2626' : '#fbbf24',
             alive: true,
           });
         }
@@ -776,8 +901,32 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
       return { ...enemy, hp: newHp };
     });
 
-    // 5. Update particles (hit + death + existing) and damage numbers
-    const allHitParticles = [...hitParticles, ...deathParticles];
+    // Handle enemies reaching the base (lives lost)
+    if (reachedCount > 0 && state.level) {
+      const endPoint = state.level.waypoints[state.level.waypoints.length - 1];
+      if (endPoint) {
+        baseHitParticles = spawnBaseHitParticles(endPoint.x, endPoint.y);
+        shakeAmount = Math.min(shakeAmount + reachedCount * 4, 15);
+        playSound('baseHit');
+      }
+    }
+
+    // 4b. Spawn trail particles for fast enemies (every few frames)
+    const trailParticles: Particle[] = [];
+    if (scaledDt > 0) {
+      for (const enemy of damagedEnemies) {
+        if (!enemy.alive) continue;
+        const enemyType = state.level?.enemyTypes.find((et) => et.id === enemy.typeId);
+        if (enemyType && enemyType.speed > 80 && Math.random() < 0.3) {
+          trailParticles.push(
+            ...spawnTrailParticles(enemy.x, enemy.y, enemyType.color),
+          );
+        }
+      }
+    }
+
+    // 5. Update particles (hit + death + base hit + trail + existing) and damage numbers
+    const allHitParticles = [...hitParticles, ...deathParticles, ...baseHitParticles, ...trailParticles];
     const updatedParticles = updateParticles(
       [...state.particles, ...allHitParticles],
       scaledDt,
@@ -843,6 +992,22 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
       set({ performanceMetrics: metrics });
     }
 
+    // 7b. Play wave start sound and particles
+    const waveJustStarted = !state.waveActive && finalSpawnState.waveActive;
+    if (waveJustStarted) {
+      playSound('waveStart');
+      // Spawn celebration particles at spawn point
+      if (state.level) {
+        const spawnPt = state.level.spawnPoint;
+        const waveParticles = spawnWaveStartParticles(spawnPt.x, spawnPt.y, 25);
+        updatedParticles.push(...waveParticles);
+      }
+      const metrics = updateMetrics(state.performanceMetrics, {
+        type: 'waveStart',
+      });
+      set({ performanceMetrics: metrics });
+    }
+
     // 8. Apply gold / lives / score
     const newLives = state.gameState.lives - reachedCount;
     const newGold = state.gameState.gold + totalReward;
@@ -865,6 +1030,7 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
     if (newLives <= 0) {
       newPhase = 'gameOver';
       newRunning = false;
+      playSound('gameOver');
     } else if (
       state.level &&
       finalSpawnState.currentWave >= wavesToUse.length &&
@@ -876,16 +1042,8 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
       if (aliveEnemies.length === 0) {
         newPhase = 'levelComplete';
         newRunning = false;
+        playSound('levelComplete');
       }
-    }
-
-    // 9b. Track wave start: detect when waveActive transitions from false to true
-    const waveJustStarted = !state.waveActive && finalSpawnState.waveActive;
-    if (waveJustStarted) {
-      const metrics = updateMetrics(state.performanceMetrics, {
-        type: 'waveStart',
-      });
-      set({ performanceMetrics: metrics });
     }
 
     // 10. Decay screen shake and update state

@@ -10,6 +10,7 @@ import {
   downloadSave,
   readSaveFromFile,
 } from '../engine/SaveSystem';
+import { playSound } from '../engine/SoundSystem';
 
 interface GameCanvasProps {
   _onStartLevel?: (levelIndex: number) => void;
@@ -31,8 +32,10 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
   const particles = useEngineStore((s) => s.particles);
   const damageNumbers = useEngineStore((s) => s.damageNumbers);
   const currentWave = useEngineStore((s) => s.currentWave);
-  const canvasWidth = useEngineStore((s) => s.canvasWidth);
-  const canvasHeight = useEngineStore((s) => s.canvasHeight);
+  const _canvasWidth = useEngineStore((s) => s.canvasWidth);
+  const _canvasHeight = useEngineStore((s) => s.canvasHeight);
+  void _canvasWidth;
+  void _canvasHeight;
   const selectedTowerTypeId = useEngineStore((s) => s.selectedTowerTypeId);
   const selectedTowerId = useEngineStore((s) => s.selectedTowerId);
   const shakeIntensity = useEngineStore((s) => s.shakeIntensity);
@@ -180,11 +183,13 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
 
         if (upgradeBtn && mx >= upgradeBtn.x && mx <= upgradeBtn.x + upgradeBtn.w && my >= upgradeBtn.y && my <= upgradeBtn.y + upgradeBtn.h) {
           upgradeTower(selectedTowerId);
+          playSound('upgrade');
           return;
         }
 
         if (sellBtn && mx >= sellBtn.x && mx <= sellBtn.x + sellBtn.w && my >= sellBtn.y && my <= sellBtn.y + sellBtn.h) {
           sellTower(selectedTowerId);
+          playSound('sell');
           return;
         }
       }
@@ -239,8 +244,13 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
                     totalGoldSpent: state.performanceMetrics.totalGoldSpent + towerType.cost,
                   },
                 });
+                playSound('place');
+              } else {
+                playSound('error');
               }
             }
+          } else {
+            playSound('error');
           }
         } else {
           setSelectedTowerId(null);
@@ -312,16 +322,31 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
 
   const handleSlotSave = useCallback((slot: number) => {
     const ok = saveToSlot(slot);
+    if (ok) {
+      playSound('save');
+    } else {
+      playSound('error');
+    }
     flashMessage(ok ? `Game saved to slot ${slot}` : `Failed to save to slot ${slot}`);
   }, [saveToSlot, flashMessage]);
 
   const handleSlotLoad = useCallback((slot: number) => {
     const ok = loadFromSlot(slot);
+    if (ok) {
+      playSound('place');
+    } else {
+      playSound('error');
+    }
     flashMessage(ok ? `Game loaded from slot ${slot}` : `No save in slot ${slot}`);
   }, [loadFromSlot, flashMessage]);
 
   const handleSlotDelete = useCallback((slot: number) => {
     const ok = deleteSlot(slot);
+    if (ok) {
+      playSound('sell');
+    } else {
+      playSound('error');
+    }
     flashMessage(ok ? `Slot ${slot} cleared` : `Failed to clear slot ${slot}`);
   }, [deleteSlot, flashMessage]);
 
@@ -336,34 +361,40 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
     );
   }
 
+  // Responsive canvas sizing
+  const maxCanvasWidth = Math.min(800, typeof window !== 'undefined' ? window.innerWidth - 32 : 800);
+  const canvasScale = maxCanvasWidth / (level.gridSize.width * level.cellSize);
+  const displayWidth = Math.floor(level.gridSize.width * level.cellSize * Math.min(canvasScale, 1));
+  const displayHeight = Math.floor(level.gridSize.height * level.cellSize * Math.min(canvasScale, 1));
+
   return (
-    <div className="flex flex-col items-center gap-4 p-4">
+    <div className="flex flex-col items-center gap-2 sm:gap-4 p-2 sm:p-4 w-full">
       {/* Level selector */}
-      <div className="flex gap-2">
+      <div className="flex gap-1 sm:gap-2 flex-wrap justify-center">
         {LEVELS.map((lvl, i) => (
           <button
             key={lvl.id}
-            className={`px-4 py-2 rounded-lg font-semibold transition-colors ${
+            className={`px-2 sm:px-4 py-1 sm:py-2 rounded-lg font-semibold text-xs sm:text-sm transition-colors ${
               gameState.phase === 'playing'
                 ? 'bg-purple-600 hover:bg-purple-700'
                 : 'bg-gray-700 hover:bg-gray-600'
             }`}
             onClick={() => handleStartLevel(i)}
           >
-            Level {lvl.id}: {lvl.name}
+            L{lvl.id}
           </button>
         ))}
       </div>
 
       {/* Tower selection bar */}
-      <div className="flex gap-3 flex-wrap justify-center max-w-3xl">
+      <div className="flex gap-2 sm:gap-3 flex-wrap justify-center max-w-3xl w-full">
         {level.towerTypes.map((towerType) => {
           const canAfford = gameState.gold >= towerType.cost;
           const isSelected = selectedTowerTypeId === towerType.id;
           return (
             <button
               key={towerType.id}
-              className={`relative px-4 py-3 rounded-xl font-semibold text-sm transition-all border-2 min-w-[160px] ${
+              className={`relative px-2 sm:px-4 py-2 sm:py-3 rounded-xl font-semibold text-xs sm:text-sm transition-all border-2 min-w-[120px] sm:min-w-[160px] ${
                 isSelected
                   ? 'border-white bg-gray-700 shadow-lg shadow-white/10 scale-105'
                   : canAfford
@@ -378,30 +409,30 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
               }}
               disabled={!canAfford}
             >
-              <div className="flex items-center gap-2 mb-1">
+              <div className="flex items-center gap-1 sm:gap-2 mb-1">
                 <div
-                  className="w-4 h-4 rounded-full shadow-md"
+                  className="w-3 h-3 sm:w-4 sm:h-4 rounded-full shadow-md"
                   style={{ backgroundColor: towerType.color }}
                 />
                 <span className="text-white font-bold">{towerType.name}</span>
               </div>
-              <div className="text-xs text-gray-400 mb-1">{towerType.description}</div>
-              <div className="flex items-center justify-between text-xs">
+              <div className="text-[10px] sm:text-xs text-gray-400 mb-1 hidden sm:block">{towerType.description}</div>
+              <div className="flex items-center justify-between text-[10px] sm:text-xs">
                 <span className="text-yellow-400 font-bold">{towerType.cost}g</span>
-                <div className="flex gap-2 text-gray-500">
+                <div className="flex gap-1 sm:gap-2 text-gray-500">
                   <span title="Damage">⚔{towerType.damage}</span>
                   <span title="Range">◎{towerType.range}</span>
                   <span title="Fire Rate">✦{towerType.fireRate}/s</span>
                 </div>
               </div>
               {towerType.specialEffect && (
-                <div className="absolute top-1 right-1 text-[10px] px-1 py-0.5 rounded bg-purple-900/80 text-purple-300 font-bold uppercase">
+                <div className="absolute top-0.5 right-0.5 sm:top-1 sm:right-1 text-[8px] sm:text-[10px] px-0.5 sm:px-1 py-0.5 rounded bg-purple-900/80 text-purple-300 font-bold uppercase">
                   {towerType.specialEffect}
                 </div>
               )}
               {!canAfford && (
                 <div className="absolute inset-0 rounded-xl bg-black/40 flex items-center justify-center">
-                  <span className="text-xs text-red-400 font-bold">Need {towerType.cost - gameState.gold}g</span>
+                  <span className="text-[10px] sm:text-xs text-red-400 font-bold">Need {towerType.cost - gameState.gold}g</span>
                 </div>
               )}
             </button>
@@ -410,7 +441,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
       </div>
 
       {/* Placement hint */}
-      <div className="text-xs text-gray-500 max-w-lg text-center">
+      <div className="text-[10px] sm:text-xs text-gray-500 max-w-lg text-center">
         {selectedTowerTypeId
           ? 'Hover over the map to preview placement. Click to place the tower.'
           : 'Select a tower above, then click on the map to place it.'}
@@ -419,42 +450,44 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
       {/* Canvas */}
       <canvas
         ref={canvasRef}
-        className="border border-gray-700 rounded-lg cursor-crosshair"
-        style={{ width: canvasWidth, height: canvasHeight }}
+        className="border border-gray-700 rounded-lg cursor-crosshair w-full max-w-full"
+        style={{ width: displayWidth, height: displayHeight, imageRendering: 'auto' }}
         onMouseMove={handleMouseMove}
         onClick={handleClick}
       />
 
       {/* Controls */}
-      <div className="flex flex-wrap gap-3 justify-center items-center">
+      <div className="flex flex-wrap gap-2 sm:gap-3 justify-center items-center">
         <button
-          className="px-6 py-2 bg-purple-600 hover:bg-purple-700 rounded-lg font-semibold transition-colors"
-          onClick={() =>
+          className="px-4 sm:px-6 py-1.5 sm:py-2 bg-purple-600 hover:bg-purple-700 rounded-lg font-semibold text-sm transition-colors"
+          onClick={() => {
+            playSound('place');
             useEngineStore.setState({
               gameState: {
                 ...useEngineStore.getState().gameState,
                 running: true,
               },
-            })
-          }
+            });
+          }}
         >
           Start
         </button>
         <button
-          className="px-6 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg font-semibold transition-colors"
-          onClick={() =>
+          className="px-4 sm:px-6 py-1.5 sm:py-2 bg-gray-700 hover:bg-gray-600 rounded-lg font-semibold text-sm transition-colors"
+          onClick={() => {
+            playSound('sell');
             useEngineStore.setState({
               gameState: {
                 ...useEngineStore.getState().gameState,
                 running: false,
               },
-            })
-          }
+            });
+          }}
         >
           Pause
         </button>
         <button
-          className={`px-6 py-2 rounded-lg font-semibold transition-colors ${
+          className={`px-4 sm:px-6 py-1.5 sm:py-2 rounded-lg font-semibold text-sm transition-colors ${
             useSmartWaves
               ? 'bg-emerald-600 hover:bg-emerald-700'
               : 'bg-gray-600 hover:bg-gray-500'
@@ -480,16 +513,16 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
 
         {/* Save / Load buttons */}
         <button
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-semibold transition-colors"
+          className="px-3 sm:px-4 py-1.5 sm:py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-semibold text-sm transition-colors"
           onClick={handleExportSave}
         >
-          Export Save
+          Export
         </button>
         <button
-          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 rounded-lg font-semibold transition-colors"
+          className="px-3 sm:px-4 py-1.5 sm:py-2 bg-indigo-600 hover:bg-indigo-700 rounded-lg font-semibold text-sm transition-colors"
           onClick={handleImportSave}
         >
-          Import Save
+          Import
         </button>
         <input
           ref={fileInputRef}
@@ -500,8 +533,8 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
         />
 
         {/* Save slots */}
-        <div className="flex gap-2 items-center">
-          <span className="text-xs text-gray-400 font-semibold">Slots:</span>
+        <div className="flex gap-1 sm:gap-2 items-center">
+          <span className="text-[10px] sm:text-xs text-gray-400 font-semibold">Slots:</span>
           {[1, 2, 3, 4, 5].map((slot) => {
             const hasSave = saveSlots.includes(slot);
             const meta = hasSave ? getSlotMetadata(slot) : null;
@@ -509,7 +542,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
               <div key={slot} className="flex flex-col items-center">
                 <div className="flex gap-0.5">
                   <button
-                    className={`w-7 h-7 rounded text-xs font-bold transition-colors ${
+                    className={`w-6 h-6 sm:w-7 sm:h-7 rounded text-[10px] sm:text-xs font-bold transition-colors ${
                       hasSave
                         ? 'bg-amber-600 hover:bg-amber-700 text-white'
                         : 'bg-gray-700 hover:bg-gray-600 text-gray-400'
@@ -522,14 +555,14 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
                   {hasSave && (
                     <>
                       <button
-                        className="w-7 h-7 rounded text-xs font-bold bg-green-600 hover:bg-green-700 text-white transition-colors"
+                        className="w-6 h-6 sm:w-7 sm:h-7 rounded text-[10px] sm:text-xs font-bold bg-green-600 hover:bg-green-700 text-white transition-colors"
                         onClick={() => handleSlotLoad(slot)}
                         title={`Load from slot ${slot}`}
                       >
                         ↑
                       </button>
                       <button
-                        className="w-7 h-7 rounded text-xs font-bold bg-red-600 hover:bg-red-700 text-white transition-colors"
+                        className="w-6 h-6 sm:w-7 sm:h-7 rounded text-[10px] sm:text-xs font-bold bg-red-600 hover:bg-red-700 text-white transition-colors"
                         onClick={() => handleSlotDelete(slot)}
                         title={`Delete slot ${slot}`}
                       >
@@ -539,7 +572,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
                   )}
                 </div>
                 {hasSave && meta && (
-                  <span className="text-[9px] text-gray-500 mt-0.5">
+                  <span className="text-[8px] sm:text-[9px] text-gray-500 mt-0.5">
                     Lvl {meta.level}
                   </span>
                 )}
@@ -551,14 +584,14 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
 
       {/* Save message flash */}
       {saveMessage && (
-        <div className="px-4 py-1 rounded bg-gray-800 border border-gray-600 text-sm text-gray-200 animate-pulse">
+        <div className="px-3 sm:px-4 py-1 rounded bg-gray-800 border border-gray-600 text-xs sm:text-sm text-gray-200 animate-pulse">
           {saveMessage}
         </div>
       )}
 
       {/* Adaptive difficulty info */}
       {useSmartWaves && level && (
-        <div className="text-xs text-gray-500 max-w-lg text-center">
+        <div className="text-[10px] sm:text-xs text-gray-500 max-w-lg text-center">
           Adaptive difficulty active — waves adjust based on your performance.
           Kills: {performanceMetrics.totalKills} | Gold earned: {performanceMetrics.totalGoldEarned}
           | Gold spent: {performanceMetrics.totalGoldSpent} | Lives lost: {performanceMetrics.livesLost}
@@ -566,7 +599,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
       )}
 
       {/* Info */}
-      <div className="text-sm text-gray-400">
+      <div className="text-[10px] sm:text-sm text-gray-400">
         Phase: {gameState.phase} | Running: {gameState.running ? 'yes' : 'no'} |
         Wave: {currentWave + 1}/{level.waves.length}
       </div>
