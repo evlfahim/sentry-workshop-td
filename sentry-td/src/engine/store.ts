@@ -10,6 +10,11 @@ import type {
   EnemyType,
 } from './types';
 import { processSpawning, checkWaveAdvance, updateEnemyMovement } from './WaveSpawner';
+import {
+  createPerformanceMetrics,
+  updateMetrics,
+  type WavePerformanceMetrics,
+} from './SmartWaveManager';
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -421,6 +426,14 @@ interface EngineStore {
   waveActive: boolean;
   setWaveActive: (active: boolean) => void;
 
+  // Smart wave manager
+  performanceMetrics: WavePerformanceMetrics;
+  setPerformanceMetrics: (metrics: WavePerformanceMetrics) => void;
+  useSmartWaves: boolean;
+  setUseSmartWaves: (use: boolean) => void;
+  dynamicWaves: import('./types').WaveDefinition[];
+  setDynamicWaves: (waves: import('./types').WaveDefinition[]) => void;
+
   // Canvas dimensions
   canvasWidth: number;
   canvasHeight: number;
@@ -502,6 +515,14 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
   waveActive: false,
   setWaveActive: (active) => set({ waveActive: active }),
 
+  // Smart wave manager
+  performanceMetrics: createPerformanceMetrics(),
+  setPerformanceMetrics: (metrics) => set({ performanceMetrics: metrics }),
+  useSmartWaves: true,
+  setUseSmartWaves: (use) => set({ useSmartWaves: use }),
+  dynamicWaves: [],
+  setDynamicWaves: (waves) => set({ dynamicWaves: waves }),
+
   canvasWidth: 800,
   canvasHeight: 600,
   setCanvasSize: (width, height) =>
@@ -580,6 +601,10 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
       gameState: {
         ...state.gameState,
         gold: state.gameState.gold - upgradeCost,
+      },
+      performanceMetrics: {
+        ...state.performanceMetrics,
+        totalGoldSpent: state.performanceMetrics.totalGoldSpent + upgradeCost,
       },
     });
   },
@@ -735,6 +760,11 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
       .filter((dn) => dn.alive);
 
     // 6. Handle wave spawning (spawn enemies from wave definitions)
+    // Use dynamic waves if smart wave manager is enabled
+    const wavesToUse = state.useSmartWaves && state.dynamicWaves.length > 0
+      ? state.dynamicWaves
+      : (state.level?.waves ?? []);
+
     const spawnState = {
       waveActive: state.waveActive,
       currentWave: state.currentWave,
@@ -751,9 +781,9 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
       damagedEnemies,
       spawnState,
       {
-        waves: state.level.waves,
-        enemyTypes: state.level.enemyTypes,
-        spawnPoint: state.level.spawnPoint,
+        waves: wavesToUse,
+        enemyTypes: state.level?.enemyTypes ?? [],
+        spawnPoint: state.level?.spawnPoint ?? { x: 0, y: 0 },
       },
       scaledDt,
     );
@@ -764,14 +794,30 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
       finalSpawnState = checkWaveAdvance(
         newSpawnState,
         spawnedEnemies,
-        state.level.waves.length,
+        wavesToUse.length,
       );
+
+      // Update performance metrics on wave completion
+      const metrics = updateMetrics(state.performanceMetrics, {
+        type: 'waveComplete',
+      });
+      set({ performanceMetrics: metrics });
     }
 
     // 8. Apply gold / lives / score
     const newLives = state.gameState.lives - reachedCount;
     const newGold = state.gameState.gold + totalReward;
     const newScore = state.gameState.score + kills * 10;
+
+    // Update performance metrics for kills, gold, damage, lives
+    const metrics = updateMetrics(state.performanceMetrics, {
+      type: 'kill',
+      value: kills,
+    });
+    metrics.totalGoldEarned += totalReward;
+    metrics.livesLost += reachedCount;
+    metrics.totalDamageDealt += damageEvents.reduce((sum, e) => sum + e.damage, 0);
+    set({ performanceMetrics: metrics });
 
     // 9. Check game over / level complete
     let newPhase: GameState['phase'] = state.gameState.phase;
@@ -782,7 +828,7 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
       newRunning = false;
     } else if (
       state.level &&
-      finalSpawnState.currentWave >= state.level.waves.length &&
+      finalSpawnState.currentWave >= wavesToUse.length &&
       !finalSpawnState.waveActive
     ) {
       const aliveEnemies = spawnedEnemies.filter(
@@ -792,6 +838,15 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
         newPhase = 'levelComplete';
         newRunning = false;
       }
+    }
+
+    // 9b. Track wave start: detect when waveActive transitions from false to true
+    const waveJustStarted = !state.waveActive && finalSpawnState.waveActive;
+    if (waveJustStarted) {
+      const metrics = updateMetrics(state.performanceMetrics, {
+        type: 'waveStart',
+      });
+      set({ performanceMetrics: metrics });
     }
 
     // 10. Decay screen shake and update state

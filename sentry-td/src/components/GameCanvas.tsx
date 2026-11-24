@@ -3,6 +3,7 @@ import { useEngineStore } from '../engine/store';
 import { CanvasRenderer } from '../engine/CanvasRenderer';
 import { LEVELS } from '../engine/levels';
 import { isValidPlacement, getOccupiedCells } from '../engine/Path';
+import { generateAllWaves } from '../engine/SmartWaveManager';
 
 interface GameCanvasProps {
   _onStartLevel?: (levelIndex: number) => void;
@@ -28,6 +29,9 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
   const selectedTowerTypeId = useEngineStore((s) => s.selectedTowerTypeId);
   const selectedTowerId = useEngineStore((s) => s.selectedTowerId);
   const shakeIntensity = useEngineStore((s) => s.shakeIntensity);
+  const useSmartWaves = useEngineStore((s) => s.useSmartWaves);
+  const performanceMetrics = useEngineStore((s) => s.performanceMetrics);
+  const setUseSmartWaves = useEngineStore((s) => s.setUseSmartWaves);
   const setSelectedTowerTypeId = useEngineStore((s) => s.setSelectedTowerTypeId);
   const setSelectedTowerId = useEngineStore((s) => s.setSelectedTowerId);
   const upgradeTower = useEngineStore((s) => s.upgradeTower);
@@ -50,6 +54,17 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
     (levelIndex: number) => {
       const lvl = LEVELS[levelIndex];
       if (!lvl) return;
+
+      // Generate dynamic waves based on initial metrics
+      const dynamicWaves = generateAllWaves(
+        lvl.enemyTypes,
+        lvl.waves,
+        useEngineStore.getState().performanceMetrics,
+        lvl.waves.length,
+        lvl.startingLives,
+        true,
+      );
+
       useEngineStore.setState({ level: lvl });
       useEngineStore.setState({
         gameState: {
@@ -76,9 +91,11 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
         waveActive: true,
         selectedTowerTypeId: null,
         selectedTowerId: null,
+        dynamicWaves,
+        useSmartWaves: true,
       });
       // Start first wave
-      const firstWave = lvl.waves[0];
+      const firstWave = dynamicWaves[0];
       if (firstWave) {
         useEngineStore.setState({
           spawnTimer: firstWave.enemies[0]?.interval ?? 1,
@@ -185,6 +202,10 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
                   gameState: {
                     ...state.gameState,
                     gold: state.gameState.gold - towerType.cost,
+                  },
+                  performanceMetrics: {
+                    ...state.performanceMetrics,
+                    totalGoldSpent: state.performanceMetrics.totalGoldSpent + towerType.cost,
                   },
                 });
               }
@@ -358,6 +379,30 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
           Pause
         </button>
         <button
+          className={`px-6 py-2 rounded-lg font-semibold transition-colors ${
+            useSmartWaves
+              ? 'bg-emerald-600 hover:bg-emerald-700'
+              : 'bg-gray-600 hover:bg-gray-500'
+          }`}
+          onClick={() => {
+            const newVal = !useSmartWaves;
+            setUseSmartWaves(newVal);
+            if (level) {
+              const dynamicWaves = generateAllWaves(
+                level.enemyTypes,
+                level.waves,
+                useEngineStore.getState().performanceMetrics,
+                level.waves.length,
+                level.startingLives,
+                newVal,
+              );
+              useEngineStore.setState({ dynamicWaves });
+            }
+          }}
+        >
+          {useSmartWaves ? 'Smart Waves: ON' : 'Smart Waves: OFF'}
+        </button>
+        <button
           className="px-6 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-semibold transition-colors"
           onClick={() => {
             const save = useEngineStore.getState().saveGame();
@@ -376,6 +421,15 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
           Save Game
         </button>
       </div>
+
+      {/* Adaptive difficulty info */}
+      {useSmartWaves && level && (
+        <div className="text-xs text-gray-500 max-w-lg text-center">
+          Adaptive difficulty active — waves adjust based on your performance.
+          Kills: {performanceMetrics.totalKills} | Gold earned: {performanceMetrics.totalGoldEarned}
+          | Gold spent: {performanceMetrics.totalGoldSpent} | Lives lost: {performanceMetrics.livesLost}
+        </div>
+      )}
 
       {/* Info */}
       <div className="text-sm text-gray-400">

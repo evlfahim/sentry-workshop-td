@@ -31,7 +31,7 @@ React 18, TypeScript, Vite, Canvas 2D, Zustand, Tailwind CSS, LocalStorage API
 - [x] 6. Add enemy spawning logic with wave data structures and movement interpolation along paths
 - [x] 7. Implement the combat system: tower targeting, projectile creation, collision detection, and damage application
 - [x] 8. Create the upgrade system UI and logic, allowing players to spend currency to enhance tower stats and unlock abilities
-- [ ] 9. Develop the smart wave manager that introduces enemy variants (fast, armored, flying) and adjusts spawn rates based on player performance
+- [x] 9. Develop the smart wave manager that introduces enemy variants (fast, armored, flying) and adjusts spawn rates based on player performance
 - [ ] 10. Add the save game module using `localStorage` for auto-saves and manual save/load buttons with JSON serialization
 - [ ] 11. Polish the game with particle effects, screen shake, sound placeholders, and responsive UI scaling
 - [ ] 12. Write the `README.md` with installation instructions, gameplay guide, and a section on how to extract the game engine as a standalone plugin
