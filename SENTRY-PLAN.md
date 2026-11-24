@@ -34,4 +34,4 @@ React 18, TypeScript, Vite, Canvas 2D, Zustand, Tailwind CSS, LocalStorage API
 - [x] 9. Develop the smart wave manager that introduces enemy variants (fast, armored, flying) and adjusts spawn rates based on player performance
 - [x] 10. Add the save game module using `localStorage` for auto-saves and manual save/load buttons with JSON serialization
 - [x] 11. Polish the game with particle effects, screen shake, sound placeholders, and responsive UI scaling
-- [ ] 12. Write the `README.md` with installation instructions, gameplay guide, and a section on how to extract the game engine as a standalone plugin
+- [x] 12. Write the `README.md` with installation instructions, gameplay guide, and a section on how to extract the game engine as a standalone plugin

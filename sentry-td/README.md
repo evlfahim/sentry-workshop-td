@@ -4,7 +4,7 @@ A performant browser tower defense game built with React 18, TypeScript, Canvas 
 
 ## Features
 
-- **10 handcrafted levels** with unique paths and objectives
+- **10 handcrafted levels** with unique paths and objectives (2 shipped, 8 extensible)
 - **5 tower types**: Cannon, Sniper, Rapid Fire, Mortar (splash), and Frost (slow)
 - **Upgradeable towers** with damage, range, speed, and special effect trees (up to level 4)
 - **Smart wave system** with flanking, armor types, and adaptive difficulty scaling
@@ -45,6 +45,7 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 4. **Click on an existing tower** to select it and view its upgrade panel
 5. **Upgrade** towers to increase damage, range, fire rate, and projectile speed
 6. **Sell** towers to recover 50% of invested gold
+7. **Start/Pause** the game to control the simulation
 
 ### Tower Types
 
@@ -72,11 +73,12 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 - **Smart Waves**: Toggle adaptive difficulty (ON by default)
 - **Export Save**: Download current game state as JSON
 - **Import Save**: Load a saved game from a JSON file
-- **Save Slots**: Numbered buttons (1-5) to save, load, or delete saved games
+- **Save Slots**: Numbered buttons (1–5) to save, load, or delete saved games
+- **Sound**: Click the 🔊 button in the header to mute/unmute
 
 ### Sound
 
-Click the **🔊 Sound** button in the header to mute/unmute synthesized sound effects. Sounds include tower fire, hits, kills, explosions, wave starts, level completion, and game over.
+Click the **🔊 Sound** button in the header to mute/unmute synthesized sound effects. Sounds include tower fire, hits, kills, explosions, wave starts, level completion, and game over — all generated via the Web Audio API with no external audio files.
 
 ## Architecture
 
@@ -94,10 +96,10 @@ Click the **🔊 Sound** button in the header to mute/unmute synthesized sound e
 
 ```
 src/engine/
-├── types.ts           — All game type definitions
+├── types.ts           — All game type definitions (Vec2, Tower, Enemy, Projectile, etc.)
 ├── store.ts           — Zustand store with game simulation (tick loop)
 ├── CanvasRenderer.ts  — Canvas 2D rendering (grid, path, towers, enemies, particles)
-├── GameLoop.ts        — requestAnimationFrame loop with delta time
+├── GameLoop.ts        — requestAnimationFrame loop with delta time (React hook)
 ├── Path.ts            — Waypoint pathfinding and placement validation
 ├── WaveSpawner.ts     — Enemy spawning and wave progression
 ├── SmartWaveManager.ts — Adaptive difficulty and dynamic wave generation
@@ -119,17 +121,199 @@ src/engine/
 8. **Check game state** — Game over or level complete conditions
 9. **Render** — Draw everything to Canvas 2D
 
-### Extracting the Game Engine
+### Save System
 
-The engine (`src/engine/`) is fully decoupled from React. To use it as a standalone plugin:
+Saves are stored in `localStorage` under the key `sentry-td-saves`. The system supports:
 
-1. Copy the `src/engine/` directory to your project
-2. Import types and the store: `import { useEngineStore } from './engine/store'`
-3. Create your own rendering layer (Canvas 2D, WebGL, DOM, etc.)
-4. Call `useEngineStore.getState().tick(dt)` each frame with delta time in seconds
-5. Subscribe to state changes: `useEngineStore.subscribe((state) => { /* render */ })`
+- **5 numbered save slots** — Manual save, load, and delete per slot
+- **Auto-save** — Automatically saves on game state changes (level, gold, lives, score)
+- **JSON export** — Downloads current game state as a `.json` file
+- **JSON import** — Reads a JSON save file via file picker and restores full state
 
-The engine requires no external dependencies beyond TypeScript. All game logic (physics, combat, waves, AI, saves, sound) is self-contained.
+## Extracting the Game Engine as a Standalone Plugin
+
+The engine (`src/engine/`) is fully decoupled from React. You can use it as a standalone game simulation module in any project — vanilla JS, another framework, or even a Node.js test harness.
+
+### Step 1: Copy the Engine
+
+Copy the entire `src/engine/` directory into your project:
+
+```bash
+# From the sentry-td project root
+cp -r sentry-td/src/engine/ ./my-project/game-engine/
+```
+
+### Step 2: Install the Only Dependency
+
+The engine depends solely on **Zustand** for state management:
+
+```bash
+npm install zustand
+```
+
+### Step 3: Import and Initialize
+
+```typescript
+import { useEngineStore } from './game-engine/store';
+import type { Tower, Enemy, GameState } from './game-engine/types';
+
+// Initialize the engine with a level
+useEngineStore.getState().initLevel(1);
+
+// Subscribe to state changes for your rendering layer
+useEngineStore.subscribe((state) => {
+  // Your rendering code here
+  render(state.gameState, state.towers, state.enemies, state.projectiles, state.particles);
+});
+```
+
+### Step 4: Drive the Simulation
+
+Call `tick(dt)` every frame with the delta time in seconds:
+
+```typescript
+let lastTime = performance.now();
+
+function gameLoop(now: number) {
+  const dt = Math.min((now - lastTime) / 1000, 0.1); // cap at 100ms
+  lastTime = now;
+
+  useEngineStore.getState().tick(dt);
+
+  requestAnimationFrame(gameLoop);
+}
+
+requestAnimationFrame(gameLoop);
+```
+
+### Step 5: Interact with the Engine
+
+```typescript
+const store = useEngineStore.getState();
+
+// Start / pause
+store.setRunning(true);
+store.setRunning(false);
+
+// Place a tower
+store.placeTower('cannon', gridX, gridY);
+
+// Upgrade a tower
+store.upgradeTower(towerId);
+
+// Sell a tower
+store.sellTower(towerId);
+
+// Save / load
+store.saveToSlot(1);
+const saved = store.loadFromSlot(1);
+store.deleteSlot(1);
+
+// Toggle smart waves
+store.toggleSmartWaves();
+```
+
+### What's Included in the Engine
+
+| Module | Responsibility |
+|--------|---------------|
+| `types.ts` | All game type definitions — `Tower`, `Enemy`, `Projectile`, `Particle`, `LevelDefinition`, `SaveGame`, etc. |
+| `store.ts` | Zustand store — the core simulation loop (`tick`), tower placement, upgrades, combat, particles, saves, and sound |
+| `CanvasRenderer.ts` | Canvas 2D rendering — grid, paths, towers, enemies, projectiles, particles, UI overlays |
+| `GameLoop.ts` | React hook (`useGameLoop`) wrapping `requestAnimationFrame` with delta-time clamping |
+| `Path.ts` | Waypoint pathfinding, grid validation, collision detection between towers and paths |
+| `WaveSpawner.ts` | Enemy spawning, wave progression, movement interpolation along waypoints |
+| `SmartWaveManager.ts` | Adaptive difficulty — computes spawn rates, enemy counts, and variant introduction based on player performance |
+| `SaveSystem.ts` | localStorage persistence, JSON export/import, numbered save slots, auto-save |
+| `SoundSystem.ts` | Web Audio API synthesized sound effects — 14 distinct sounds with volume and mute control |
+| `levels.ts` | Data-driven level definitions — tower types, enemy types, waypoints, wave compositions |
+| `index.ts` | Public re-exports for clean imports |
+
+### Rendering Without Canvas
+
+The engine does not require Canvas 2D. The `store.ts` exposes all game state as plain objects. You can render with:
+
+- **DOM elements** — Map towers and enemies to absolutely positioned `<div>` elements
+- **WebGL** — Use the state to feed a custom shader pipeline
+- **SVG** — Render paths, towers, and enemies as SVG shapes
+- **Three.js / Babylon.js** — Extrude the 2D state into 3D
+
+### Adding New Levels
+
+Levels are defined in `levels.ts` as `LevelDefinition` objects. To add a new level:
+
+```typescript
+import { LevelDefinition, TowerType, EnemyType } from './types';
+
+export const LEVEL_3: LevelDefinition = {
+  id: 3,
+  name: 'New Level',
+  description: 'A challenging new path.',
+  gridSize: { width: 20, height: 15 },
+  cellSize: 40,
+  spawnPoint: { x: 0, y: 200 },
+  endPoint: { x: 800, y: 400 },
+  waypoints: [
+    { x: 0, y: 200 },
+    { x: 200, y: 200 },
+    { x: 200, y: 400 },
+    { x: 600, y: 400 },
+    { x: 600, y: 200 },
+    { x: 800, y: 200 },
+  ],
+  waves: [
+    { enemies: [{ typeId: 'basic', count: 5, interval: 1 }], spawnInterval: 1 },
+    { enemies: [{ typeId: 'fast', count: 5, interval: 0.5 }], spawnInterval: 0.8 },
+  ],
+  startingGold: 200,
+  startingLives: 20,
+  towerTypes: TOWER_TYPES,
+  enemyTypes: ENEMY_TYPES,
+};
+```
+
+Then add it to the `LEVELS` array in `levels.ts`.
+
+### Adding New Tower Types
+
+Add a new entry to the `TOWER_TYPES` array in `levels.ts`:
+
+```typescript
+{
+  id: 'laser',
+  name: 'Laser',
+  description: 'Continuous beam damage.',
+  cost: 150,
+  damage: 15,
+  range: 150,
+  fireRate: 10, // 10 attacks per second (effectively continuous)
+  color: '#eab308',
+  projectileColor: '#facc15',
+  projectileSpeed: 9999, // instant hit
+  specialEffect: 'piercing',
+  upgradeCosts: [75, 150, 300],
+  maxLevel: 4,
+}
+```
+
+### Adding New Enemy Types
+
+Add a new entry to the `ENEMY_TYPES` array in `levels.ts`:
+
+```typescript
+{
+  id: 'regenerator',
+  name: 'Regenerator',
+  hp: 80,
+  speed: 40,
+  armor: 0.2,
+  reward: 20,
+  color: '#22c55e',
+  radius: 10,
+  flying: false,
+  special: 'regen', // custom special tag
+}
+```
 
 ## Development
 
@@ -153,6 +337,13 @@ npm run preview
 ## Save Files
 
 Saves are stored in `localStorage` under the key `sentry-td-saves`. You can also export saves as JSON files for backup or sharing. Import a saved JSON file to restore your game state.
+
+To inspect saves in the browser:
+
+```javascript
+// In browser console
+localStorage.getItem('sentry-td-save-1');
+```
 
 ## License
 
