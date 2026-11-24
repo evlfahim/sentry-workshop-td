@@ -191,6 +191,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
         particles,
         selectedTowerId: selectedTowerIdRef.current,
         hoveredCell: hoveredCellRef.current,
+        selectedTowerTypeId,
       });
 
       rafId = requestAnimationFrame(render);
@@ -198,7 +199,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
 
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [level, gameState, towers, enemies, projectiles, particles]);
+  }, [level, gameState, towers, enemies, projectiles, particles, selectedTowerTypeId]);
 
   // If no level loaded yet, show a loading state
   if (!level) {
@@ -229,18 +230,18 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
       </div>
 
       {/* Tower selection bar */}
-      <div className="flex gap-2 flex-wrap justify-center max-w-2xl">
+      <div className="flex gap-3 flex-wrap justify-center max-w-3xl">
         {level.towerTypes.map((towerType) => {
           const canAfford = gameState.gold >= towerType.cost;
           const isSelected = selectedTowerTypeId === towerType.id;
           return (
             <button
               key={towerType.id}
-              className={`px-3 py-2 rounded-lg font-semibold text-sm transition-colors border-2 ${
+              className={`relative px-4 py-3 rounded-xl font-semibold text-sm transition-all border-2 min-w-[160px] ${
                 isSelected
-                  ? 'border-white bg-gray-700'
+                  ? 'border-white bg-gray-700 shadow-lg shadow-white/10 scale-105'
                   : canAfford
-                    ? 'border-gray-600 hover:border-gray-400 bg-gray-800'
+                    ? 'border-gray-600 hover:border-gray-400 bg-gray-800 hover:bg-gray-750'
                     : 'border-gray-800 bg-gray-900 opacity-50 cursor-not-allowed'
               }`}
               onClick={() => {
@@ -251,17 +252,42 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
               }}
               disabled={!canAfford}
             >
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 mb-1">
                 <div
-                  className="w-3 h-3 rounded-full"
+                  className="w-4 h-4 rounded-full shadow-md"
                   style={{ backgroundColor: towerType.color }}
                 />
-                <span>{towerType.name}</span>
-                <span className="text-yellow-400">{towerType.cost}g</span>
+                <span className="text-white font-bold">{towerType.name}</span>
               </div>
+              <div className="text-xs text-gray-400 mb-1">{towerType.description}</div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-yellow-400 font-bold">{towerType.cost}g</span>
+                <div className="flex gap-2 text-gray-500">
+                  <span title="Damage">⚔{towerType.damage}</span>
+                  <span title="Range">◎{towerType.range}</span>
+                  <span title="Fire Rate">✦{towerType.fireRate}/s</span>
+                </div>
+              </div>
+              {towerType.specialEffect && (
+                <div className="absolute top-1 right-1 text-[10px] px-1 py-0.5 rounded bg-purple-900/80 text-purple-300 font-bold uppercase">
+                  {towerType.specialEffect}
+                </div>
+              )}
+              {!canAfford && (
+                <div className="absolute inset-0 rounded-xl bg-black/40 flex items-center justify-center">
+                  <span className="text-xs text-red-400 font-bold">Need {towerType.cost - gameState.gold}g</span>
+                </div>
+              )}
             </button>
           );
         })}
+      </div>
+
+      {/* Placement hint */}
+      <div className="text-xs text-gray-500 max-w-lg text-center">
+        {selectedTowerTypeId
+          ? 'Hover over the map to preview placement. Click to place the tower.'
+          : 'Select a tower above, then click on the map to place it.'}
       </div>
 
       {/* Canvas */}

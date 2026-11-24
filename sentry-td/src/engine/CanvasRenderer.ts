@@ -6,7 +6,7 @@ import type {
   Particle,
   LevelDefinition,
 } from './types';
-import { getCellsOnPath, getPathLength } from './Path';
+import { getCellsOnPath, getPathLength, isValidPlacement, getOccupiedCells } from './Path';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -77,6 +77,7 @@ export interface RendererOptions {
   particles: Particle[];
   selectedTowerId: string | null;
   hoveredCell: { x: number; y: number } | null;
+  selectedTowerTypeId: string | null;
   onCellClick?: (gridX: number, gridY: number) => void;
 }
 
@@ -101,6 +102,7 @@ export class CanvasRenderer {
       particles,
       selectedTowerId,
       hoveredCell,
+      selectedTowerTypeId,
     } = opts;
 
     const { ctx, canvas } = this;
@@ -285,15 +287,94 @@ export class CanvasRenderer {
       ctx.fillText('BASE', end.x, end.y);
     }
 
-    // ── Hovered cell highlight ─────────────────────────────────────────────
-    if (hoveredCell && onCellClick) {
+    // ── Hovered cell highlight & placement preview ─────────────────────────
+    if (hoveredCell && level) {
       const hx = hoveredCell.x * cellSize;
       const hy = hoveredCell.y * cellSize;
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.fillRect(hx, hy, cellSize, cellSize);
-      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(hx + 0.5, hy + 0.5, cellSize - 1, cellSize - 1);
+
+      if (selectedTowerTypeId) {
+        const towerType = level.towerTypes.find((t) => t.id === selectedTowerTypeId);
+        const occupiedCells = getOccupiedCells(towers);
+        const canAfford = gameState.gold >= (towerType?.cost ?? Infinity);
+        const valid = towerType
+          ? isValidPlacement(
+              hoveredCell.x,
+              hoveredCell.y,
+              waypoints,
+              cellSize,
+              gridSize,
+              occupiedCells,
+            ) && canAfford
+          : false;
+
+        // Range preview circle
+        if (valid && towerType) {
+          const range = towerType.range;
+          ctx.strokeStyle = 'rgba(34, 197, 94, 0.35)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.arc(
+            hx + cellSize / 2,
+            hy + cellSize / 2,
+            range,
+            0,
+            Math.PI * 2,
+          );
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = 'rgba(34, 197, 94, 0.06)';
+          ctx.beginPath();
+          ctx.arc(
+            hx + cellSize / 2,
+            hy + cellSize / 2,
+            range,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+        }
+
+        // Cell highlight
+        if (valid) {
+          ctx.fillStyle = 'rgba(34, 197, 94, 0.2)';
+          ctx.fillRect(hx, hy, cellSize, cellSize);
+          ctx.strokeStyle = 'rgba(34, 197, 94, 0.7)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(hx + 1, hy + 1, cellSize - 2, cellSize - 2);
+        } else {
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.2)';
+          ctx.fillRect(hx, hy, cellSize, cellSize);
+          ctx.strokeStyle = 'rgba(239, 68, 68, 0.7)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(hx + 1, hy + 1, cellSize - 2, cellSize - 2);
+        }
+
+        // Ghost tower preview
+        if (towerType) {
+          const cx = hx + cellSize / 2;
+          const cy = hy + cellSize / 2;
+          ctx.globalAlpha = valid ? 0.6 : 0.3;
+          ctx.fillStyle = towerType.color;
+          ctx.beginPath();
+          ctx.arc(cx, cy, TOWER_RADIUS, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(cx, cy, TOWER_RADIUS, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+      } else {
+        // Just a subtle highlight when no tower type is selected
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillRect(hx, hy, cellSize, cellSize);
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(hx + 0.5, hy + 0.5, cellSize - 1, cellSize - 1);
+      }
     }
 
     // ── Towers ─────────────────────────────────────────────────────────────
