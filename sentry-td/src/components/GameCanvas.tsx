@@ -2,6 +2,7 @@ import { useRef, useEffect, useCallback } from 'react';
 import { useEngineStore } from '../engine/store';
 import { CanvasRenderer } from '../engine/CanvasRenderer';
 import { LEVELS } from '../engine/levels';
+import { isValidPlacement, getOccupiedCells } from '../engine/Path';
 
 interface GameCanvasProps {
   _onStartLevel?: (levelIndex: number) => void;
@@ -24,6 +25,8 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
   const currentWave = useEngineStore((s) => s.currentWave);
   const canvasWidth = useEngineStore((s) => s.canvasWidth);
   const canvasHeight = useEngineStore((s) => s.canvasHeight);
+  const selectedTowerTypeId = useEngineStore((s) => s.selectedTowerTypeId);
+  const setSelectedTowerTypeId = useEngineStore((s) => s.setSelectedTowerTypeId);
 
   // Set current wave in game state for HUD display
   useEffect(() => {
@@ -65,6 +68,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
         currentSpawnCount: 0,
         spawnTimer: 0,
         waveActive: true,
+        selectedTowerTypeId: null,
       });
       // Start first wave
       const firstWave = lvl.waves[0];
@@ -112,7 +116,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
       const scaleY = canvasRef.current.height / rect.height;
       const mx = (e.clientX - rect.left) * scaleX;
       const my = (e.clientY - rect.top) * scaleY;
-      const { cellSize, gridSize } = level;
+      const { cellSize, gridSize, waypoints: _waypoints } = level;
       const gx = Math.floor(mx / cellSize);
       const gy = Math.floor(my / cellSize);
 
@@ -126,11 +130,45 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
             selectedTowerIdRef.current === clickedTower.id ? null : clickedTower.id;
           return;
         }
-        // Otherwise, try to place a tower (simplified — just select for now)
-        selectedTowerIdRef.current = null;
+
+        // Try to place a tower if a tower type is selected
+        if (selectedTowerTypeId) {
+          const occupiedCells = getOccupiedCells(towers);
+          if (isValidPlacement(gx, gy, _waypoints, cellSize, gridSize, occupiedCells)) {
+            const towerType = level.towerTypes.find((t) => t.id === selectedTowerTypeId);
+            if (towerType) {
+              const state = useEngineStore.getState();
+              if (state.gameState.gold >= towerType.cost) {
+                const newTower = {
+                  id: `tower-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+                  typeId: towerType.id,
+                  level: 1,
+                  x: gx * cellSize + cellSize / 2,
+                  y: gy * cellSize + cellSize / 2,
+                  gridX: gx,
+                  gridY: gy,
+                  angle: 0,
+                  fireCooldown: 0,
+                  targetId: null,
+                  totalDamageDealt: 0,
+                  kills: 0,
+                };
+                useEngineStore.setState({
+                  towers: [...state.towers, newTower],
+                  gameState: {
+                    ...state.gameState,
+                    gold: state.gameState.gold - towerType.cost,
+                  },
+                });
+              }
+            }
+          }
+        } else {
+          selectedTowerIdRef.current = null;
+        }
       }
     },
-    [level, towers],
+    [level, towers, selectedTowerTypeId],
   );
 
   // Render loop using requestAnimationFrame
@@ -188,6 +226,42 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
             Level {lvl.id}: {lvl.name}
           </button>
         ))}
+      </div>
+
+      {/* Tower selection bar */}
+      <div className="flex gap-2 flex-wrap justify-center max-w-2xl">
+        {level.towerTypes.map((towerType) => {
+          const canAfford = gameState.gold >= towerType.cost;
+          const isSelected = selectedTowerTypeId === towerType.id;
+          return (
+            <button
+              key={towerType.id}
+              className={`px-3 py-2 rounded-lg font-semibold text-sm transition-colors border-2 ${
+                isSelected
+                  ? 'border-white bg-gray-700'
+                  : canAfford
+                    ? 'border-gray-600 hover:border-gray-400 bg-gray-800'
+                    : 'border-gray-800 bg-gray-900 opacity-50 cursor-not-allowed'
+              }`}
+              onClick={() => {
+                setSelectedTowerTypeId(
+                  selectedTowerTypeId === towerType.id ? null : towerType.id,
+                );
+                selectedTowerIdRef.current = null;
+              }}
+              disabled={!canAfford}
+            >
+              <div className="flex items-center gap-2">
+                <div
+                  className="w-3 h-3 rounded-full"
+                  style={{ backgroundColor: towerType.color }}
+                />
+                <span>{towerType.name}</span>
+                <span className="text-yellow-400">{towerType.cost}g</span>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {/* Canvas */}

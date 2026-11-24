@@ -296,6 +296,10 @@ interface EngineStore {
   shakeIntensity: number;
   setShake: (intensity: number) => void;
 
+  // UI state
+  selectedTowerTypeId: string | null;
+  setSelectedTowerTypeId: (id: string | null) => void;
+
   // Save/Load
   saveGame: () => import('./types').SaveGame;
   loadGame: (save: import('./types').SaveGame) => void;
@@ -361,6 +365,9 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
 
   shakeIntensity: 0,
   setShake: (intensity) => set({ shakeIntensity: intensity }),
+
+  selectedTowerTypeId: null,
+  setSelectedTowerTypeId: (id) => set({ selectedTowerTypeId: id }),
 
   saveGame: () => {
     const s = get();

@@ -6,15 +6,21 @@ import type {
   Particle,
   LevelDefinition,
 } from './types';
+import { getCellsOnPath, getPathLength } from './Path';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const GRID_COLOR = 'rgba(255,255,255,0.06)';
-const PATH_COLOR = 'rgba(255,255,255,0.15)';
+const PATH_CELL_COLOR = 'rgba(30, 40, 60, 0.7)';
+const PATH_CELL_BORDER = 'rgba(255,255,255,0.08)';
+const PATH_LINE_COLOR = 'rgba(255,255,255,0.12)';
 const PATH_WIDTH = 24;
 const SPAWN_COLOR = '#22c55e';
+const SPAWN_GLOW = 'rgba(34, 197, 94, 0.3)';
 const END_COLOR = '#ef4444';
+const END_GLOW = 'rgba(239, 68, 68, 0.3)';
 const TOWER_RADIUS = 14;
+const DIRECTION_ARROW_SIZE = 8;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -35,6 +41,28 @@ function drawRoundRect(
   ctx.arcTo(x, y + h, x, y + h - r, r);
   ctx.arcTo(x, y, x + r, y, r);
   ctx.closePath();
+}
+
+function drawArrow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  size: number,
+  color: string,
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(size, 0);
+  ctx.lineTo(-size * 0.5, -size * 0.5);
+  ctx.lineTo(-size * 0.2, 0);
+  ctx.lineTo(-size * 0.5, size * 0.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 // ─── Renderer ─────────────────────────────────────────────────────────────────
@@ -106,9 +134,27 @@ export class CanvasRenderer {
       ctx.stroke();
     }
 
-    // ── Path ───────────────────────────────────────────────────────────────
+    // ── Path cells ─────────────────────────────────────────────────────────
     if (waypoints.length > 1) {
-      ctx.strokeStyle = PATH_COLOR;
+      const pathCells = getCellsOnPath(waypoints, cellSize, gridSize);
+
+      // Draw path cells
+      for (const key of pathCells) {
+        const [cx, cy] = key.split(',').map(Number);
+        ctx.fillStyle = PATH_CELL_COLOR;
+        ctx.fillRect(cx * cellSize, cy * cellSize, cellSize, cellSize);
+        ctx.strokeStyle = PATH_CELL_BORDER;
+        ctx.lineWidth = 0.5;
+        ctx.strokeRect(
+          cx * cellSize + 0.5,
+          cy * cellSize + 0.5,
+          cellSize - 1,
+          cellSize - 1,
+        );
+      }
+
+      // Draw path line (thick)
+      ctx.strokeStyle = PATH_LINE_COLOR;
       ctx.lineWidth = PATH_WIDTH;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -120,7 +166,7 @@ export class CanvasRenderer {
       ctx.stroke();
 
       // Dashed center line
-      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
       ctx.lineWidth = 1;
       ctx.setLineDash([6, 6]);
       ctx.beginPath();
@@ -130,33 +176,113 @@ export class CanvasRenderer {
       }
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // ── Direction arrows along the path ────────────────────────────────
+      const totalLength = getPathLength(waypoints);
+      const arrowSpacing = cellSize * 2; // arrow every 2 cells worth of path
+      for (let dist = arrowSpacing; dist < totalLength; dist += arrowSpacing) {
+        const pos = {
+          x: waypoints[0].x,
+          y: waypoints[0].y,
+        };
+        let remaining = dist;
+        let angle: number | null = null;
+
+        for (let i = 0; i < waypoints.length - 1; i++) {
+          const a = waypoints[i];
+          const b = waypoints[i + 1];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const segLen = Math.sqrt(dx * dx + dy * dy);
+
+          if (remaining <= segLen) {
+            const t = segLen === 0 ? 0 : remaining / segLen;
+            pos.x = a.x + dx * t;
+            pos.y = a.y + dy * t;
+            angle = Math.atan2(dy, dx);
+            break;
+          }
+          remaining -= segLen;
+        }
+
+        if (angle !== null) {
+          drawArrow(ctx, pos.x, pos.y, angle, DIRECTION_ARROW_SIZE, 'rgba(255,255,255,0.15)');
+        }
+      }
     }
 
-    // ── Spawn & End markers ────────────────────────────────────────────────
+    // ── Spawn marker ───────────────────────────────────────────────────────
     const spawn = waypoints[0];
     if (spawn) {
+      // Glow
+      ctx.fillStyle = SPAWN_GLOW;
+      ctx.beginPath();
+      ctx.arc(spawn.x, spawn.y, 20, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Main circle
       ctx.fillStyle = SPAWN_COLOR;
       ctx.beginPath();
-      ctx.arc(spawn.x, spawn.y, 12, 0, Math.PI * 2);
+      ctx.arc(spawn.x, spawn.y, 14, 0, Math.PI * 2);
       ctx.fill();
+
+      // Border
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(spawn.x, spawn.y, 14, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Label
       ctx.fillStyle = '#fff';
-      ctx.font = 'bold 10px sans-serif';
+      ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('S', spawn.x, spawn.y);
+      ctx.fillText('SPAWN', spawn.x, spawn.y);
     }
 
+    // ── End marker (base) ──────────────────────────────────────────────────
     const end = waypoints[waypoints.length - 1];
     if (end) {
+      // Glow
+      ctx.fillStyle = END_GLOW;
+      ctx.beginPath();
+      ctx.arc(end.x, end.y, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Base structure (hexagon-like)
       ctx.fillStyle = END_COLOR;
       ctx.beginPath();
-      ctx.arc(end.x, end.y, 12, 0, Math.PI * 2);
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2 - Math.PI / 2;
+        const bx = end.x + Math.cos(angle) * 14;
+        const by = end.y + Math.sin(angle) * 14;
+        if (i === 0) ctx.moveTo(bx, by);
+        else ctx.lineTo(bx, by);
+      }
+      ctx.closePath();
       ctx.fill();
+
+      // Border
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2 - Math.PI / 2;
+        const bx = end.x + Math.cos(angle) * 14;
+        const by = end.y + Math.sin(angle) * 14;
+        if (i === 0) ctx.moveTo(bx, by);
+        else ctx.lineTo(bx, by);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      // Label
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 10px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('E', end.x, end.y);
+      ctx.fillText('BASE', end.x, end.y);
     }
 
     // ── Hovered cell highlight ─────────────────────────────────────────────
