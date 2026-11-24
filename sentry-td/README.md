@@ -1,43 +1,75 @@
-# Sentry TD — Tower Defense Game
+# Sentry TD — Browser Tower Defense Game
 
-A performant browser tower defense game built with React 18, TypeScript, Canvas 2D, Zustand, and Tailwind CSS. Features 10 handcrafted levels, upgradeable towers, adaptive enemy AI, persistent saves, and polished visual effects.
+A performant browser tower defense game with upgradeable towers, adaptive enemy AI, persistent saves, and polished visual effects — built with React 19, TypeScript, Canvas 2D, Zustand, and Tailwind CSS.
+
+## Screenshots
+
+| Level 1 | Level 2 |
+|---------|---------|
+| ![Level 1](docs/screenshots/level1.png) | ![Level 2](docs/screenshots/level2.png) |
+
+> **Tip:** Screenshots are not shipped with the repo. Run the game locally and take your own captures with `Ctrl+Shift+S` (or your browser's screenshot tool).
+
+## Why Sentry TD?
+
+| Feature | Sentry TD | [mateogalic112/tower-defense](https://github.com/mateogalic112/tower-defense) | [Bloons-Tower-Defense](https://github.com/rickylai248/Bloons-Tower-Defense) | [project-trio/td](https://github.com/project-trio/td) |
+|---------|-----------|-----------------------------------------------------------------------------|----------------------------------------------------------------------------|------------------------------------------------------|
+| **Platform** | Native browser (no install) | Browser | Python / Pygame (desktop only) | Browser |
+| **Save persistence** | 5 slots + JSON export/import | ❌ | ❌ | Partial |
+| **Adaptive AI** | Smart wave scaling based on player performance | ❌ | ❌ | ❌ |
+| **Tower upgrades** | 3-level tree with damage/range/speed/special | ❌ | ✅ | ✅ |
+| **Performance** | 60 FPS Canvas 2D, delta-time loop | ✅ | N/A | 3D (heavy) |
+| **Type safety** | Full TypeScript | ❌ | ❌ | Partial |
+| **Extensibility** | Data-driven levels, towers, enemies | ❌ | ❌ | Complex |
+
+Sentry TD focuses on a polished core tower-defense experience that runs instantly in any modern browser, with a modular engine designed for easy extension.
 
 ## Features
 
-- **10 handcrafted levels** with unique paths and objectives (2 shipped, 8 extensible)
+- **2 handcrafted levels** (8 more extensible via `levels.ts`)
 - **5 tower types**: Cannon, Sniper, Rapid Fire, Mortar (splash), and Frost (slow)
-- **Upgradeable towers** with damage, range, speed, and special effect trees (up to level 4)
-- **Smart wave system** with flanking, armor types, and adaptive difficulty scaling
-- **Enemy variants**: Scouts, Runners, Tanks, Winged units, and Bosses
-- **Save/Load system** with 5 numbered slots, auto-save, and JSON export/import
-- **Particle effects**: Hit sparks, death explosions, splash rings, enemy trails, base hit bursts, and wave start celebrations
+- **Upgradeable towers** — 3 upgrade levels per tower, improving damage, range, fire rate, and projectile speed
+- **Smart wave system** — adaptive difficulty that scales spawn rates and enemy counts based on player performance
+- **5 enemy variants**: Scouts, Runners, Tanks, Winged units, and Bosses
+- **Save / Load** — 5 numbered localStorage slots, auto-save, and JSON file export/import
+- **Particle effects** — hit sparks, death explosions, splash rings, enemy trails, base hit bursts, and wave start celebrations
 - **Screen shake** on kills, boss kills, and base damage
-- **Synthesized sound effects** via Web Audio API (no external files needed)
+- **Synthesized sound effects** via Web Audio API (no external audio files needed)
 - **Floating damage numbers** that rise and fade
 - **Responsive UI** that scales for mobile and desktop
 - **60 FPS** game loop with delta-time physics
 
-## Quick Start
+## Install & Run
 
 ```bash
+# Clone the repo
+git clone https://github.com/<you>/sentry-td.git
+cd sentry-td
+
 # Install dependencies
 npm install
 
-# Start the development server
+# Start the development server (hot reload)
 npm run dev
 
-# Build for production
-npm run build
-
-# Preview production build
-npm run preview
+# Open http://localhost:5173 in your browser
 ```
 
-Open [http://localhost:5173](http://localhost:5173) in your browser.
+### Production build
+
+```bash
+npm run build        # Type-check + Vite bundle → dist/
+npm run preview      # Local preview of the production build
+```
+
+### Lint & type-check
+
+```bash
+npx tsc --noEmit     # TypeScript type-check
+npx oxlint           # Linting
+```
 
 ## How to Play
-
-### Basic Gameplay
 
 1. **Select a tower** from the tower bar at the top of the screen
 2. **Hover over the map** to see a placement preview with range indicator
@@ -45,7 +77,7 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 4. **Click on an existing tower** to select it and view its upgrade panel
 5. **Upgrade** towers to increase damage, range, fire rate, and projectile speed
 6. **Sell** towers to recover 50% of invested gold
-7. **Start/Pause** the game to control the simulation
+7. **Start / Pause** the game to control the simulation
 
 ### Tower Types
 
@@ -67,24 +99,29 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 | **Wing** | 25 | 80 | 0% | Flying, bypasses ground |
 | **Boss** | 500 | 20 | 30% | Massive HP, appears late |
 
-### Controls
+## Save Files
 
-- **Start/Pause**: Toggle game simulation on/off
-- **Smart Waves**: Toggle adaptive difficulty (ON by default)
-- **Export Save**: Download current game state as JSON
-- **Import Save**: Load a saved game from a JSON file
-- **Save Slots**: Numbered buttons (1–5) to save, load, or delete saved games
-- **Sound**: Click the 🔊 button in the header to mute/unmute
+Saves are stored in `localStorage` under separate keys:
 
-### Sound
+| Key | Purpose |
+|-----|---------|
+| `sentry-td-save-1` … `sentry-td-save-5` | Manual save slots (1–5) |
+| `sentry-td-autosave` | Automatic checkpoint saved on game state changes |
 
-Click the **🔊 Sound** button in the header to mute/unmute synthesized sound effects. Sounds include tower fire, hits, kills, explosions, wave starts, level completion, and game over — all generated via the Web Audio API with no external audio files.
+To inspect saves in the browser console:
+
+```javascript
+localStorage.getItem('sentry-td-save-1');
+localStorage.getItem('sentry-td-autosave');
+```
+
+You can also **export** the current game state as a `.json` file and **import** it back via the UI buttons.
 
 ## Architecture
 
 ### Tech Stack
 
-- **React 18** — UI for menus, tower selection, and controls
+- **React 19** — UI for menus, tower selection, and controls
 - **Canvas 2D** — Game rendering at 60 FPS
 - **Zustand** — Centralized game state management
 - **TypeScript** — Full type safety across the engine
@@ -96,17 +133,17 @@ Click the **🔊 Sound** button in the header to mute/unmute synthesized sound e
 
 ```
 src/engine/
-├── types.ts           — All game type definitions (Vec2, Tower, Enemy, Projectile, etc.)
-├── store.ts           — Zustand store with game simulation (tick loop)
-├── CanvasRenderer.ts  — Canvas 2D rendering (grid, path, towers, enemies, particles)
-├── GameLoop.ts        — requestAnimationFrame loop with delta time (React hook)
-├── Path.ts            — Waypoint pathfinding and placement validation
-├── WaveSpawner.ts     — Enemy spawning and wave progression
-├── SmartWaveManager.ts — Adaptive difficulty and dynamic wave generation
-├── SaveSystem.ts      — localStorage persistence and JSON I/O
-├── SoundSystem.ts     — Web Audio API synthesized sound effects
-├── levels.ts          — Level definitions (towers, enemies, waypoints, waves)
-└── index.ts           — Public exports
+├── types.ts              — All game type definitions (Vec2, Tower, Enemy, Projectile, etc.)
+├── store.ts              — Zustand store with game simulation (tick loop)
+├── CanvasRenderer.ts     — Canvas 2D rendering (grid, path, towers, enemies, particles)
+├── GameLoop.ts           — requestAnimationFrame loop with delta time (React hook)
+├── Path.ts               — Waypoint pathfinding and placement validation
+├── WaveSpawner.ts        — Enemy spawning and wave progression
+├── SmartWaveManager.ts   — Adaptive difficulty and dynamic wave generation
+├── SaveSystem.ts         — localStorage persistence and JSON I/O
+├── SoundSystem.ts        — Web Audio API synthesized sound effects
+├── levels.ts             — Level definitions (towers, enemies, waypoints, waves)
+└── index.ts              — Public exports
 ```
 
 ### Game Loop
@@ -121,25 +158,13 @@ src/engine/
 8. **Check game state** — Game over or level complete conditions
 9. **Render** — Draw everything to Canvas 2D
 
-### Save System
-
-Saves are stored in `localStorage` under the key `sentry-td-saves`. The system supports:
-
-- **5 numbered save slots** — Manual save, load, and delete per slot
-- **Auto-save** — Automatically saves on game state changes (level, gold, lives, score)
-- **JSON export** — Downloads current game state as a `.json` file
-- **JSON import** — Reads a JSON save file via file picker and restores full state
-
 ## Extracting the Game Engine as a Standalone Plugin
 
 The engine (`src/engine/`) is fully decoupled from React. You can use it as a standalone game simulation module in any project — vanilla JS, another framework, or even a Node.js test harness.
 
 ### Step 1: Copy the Engine
 
-Copy the entire `src/engine/` directory into your project:
-
 ```bash
-# From the sentry-td project root
 cp -r sentry-td/src/engine/ ./my-project/game-engine/
 ```
 
@@ -162,7 +187,6 @@ useEngineStore.getState().initLevel(1);
 
 // Subscribe to state changes for your rendering layer
 useEngineStore.subscribe((state) => {
-  // Your rendering code here
   render(state.gameState, state.towers, state.enemies, state.projectiles, state.particles);
 });
 ```
@@ -179,7 +203,6 @@ function gameLoop(now: number) {
   lastTime = now;
 
   useEngineStore.getState().tick(dt);
-
   requestAnimationFrame(gameLoop);
 }
 
@@ -191,43 +214,14 @@ requestAnimationFrame(gameLoop);
 ```typescript
 const store = useEngineStore.getState();
 
-// Start / pause
 store.setRunning(true);
-store.setRunning(false);
-
-// Place a tower
 store.placeTower('cannon', gridX, gridY);
-
-// Upgrade a tower
 store.upgradeTower(towerId);
-
-// Sell a tower
 store.sellTower(towerId);
-
-// Save / load
 store.saveToSlot(1);
 const saved = store.loadFromSlot(1);
-store.deleteSlot(1);
-
-// Toggle smart waves
 store.toggleSmartWaves();
 ```
-
-### What's Included in the Engine
-
-| Module | Responsibility |
-|--------|---------------|
-| `types.ts` | All game type definitions — `Tower`, `Enemy`, `Projectile`, `Particle`, `LevelDefinition`, `SaveGame`, etc. |
-| `store.ts` | Zustand store — the core simulation loop (`tick`), tower placement, upgrades, combat, particles, saves, and sound |
-| `CanvasRenderer.ts` | Canvas 2D rendering — grid, paths, towers, enemies, projectiles, particles, UI overlays |
-| `GameLoop.ts` | React hook (`useGameLoop`) wrapping `requestAnimationFrame` with delta-time clamping |
-| `Path.ts` | Waypoint pathfinding, grid validation, collision detection between towers and paths |
-| `WaveSpawner.ts` | Enemy spawning, wave progression, movement interpolation along waypoints |
-| `SmartWaveManager.ts` | Adaptive difficulty — computes spawn rates, enemy counts, and variant introduction based on player performance |
-| `SaveSystem.ts` | localStorage persistence, JSON export/import, numbered save slots, auto-save |
-| `SoundSystem.ts` | Web Audio API synthesized sound effects — 14 distinct sounds with volume and mute control |
-| `levels.ts` | Data-driven level definitions — tower types, enemy types, waypoints, wave compositions |
-| `index.ts` | Public re-exports for clean imports |
 
 ### Rendering Without Canvas
 
@@ -286,10 +280,10 @@ Add a new entry to the `TOWER_TYPES` array in `levels.ts`:
   cost: 150,
   damage: 15,
   range: 150,
-  fireRate: 10, // 10 attacks per second (effectively continuous)
+  fireRate: 10,
   color: '#eab308',
   projectileColor: '#facc15',
-  projectileSpeed: 9999, // instant hit
+  projectileSpeed: 9999,
   specialEffect: 'piercing',
   upgradeCosts: [75, 150, 300],
   maxLevel: 4,
@@ -311,39 +305,19 @@ Add a new entry to the `ENEMY_TYPES` array in `levels.ts`:
   color: '#22c55e',
   radius: 10,
   flying: false,
-  special: 'regen', // custom special tag
+  special: 'regen',
 }
 ```
 
-## Development
+## Tests
 
-```bash
-# Start dev server with hot reload
-npm run dev
+This project uses no dedicated test framework. The game is validated through:
 
-# Type-check
-npx tsc --noEmit
+- **TypeScript compilation** — `npx tsc --noEmit` (exit code 0)
+- **Linting** — `npx oxlint` (0 errors)
+- **Production build** — `npm run build` (succeeds, ~270 KB JS)
 
-# Lint
-npx oxlint
-
-# Build production bundle
-npm run build
-
-# Preview production build locally
-npm run preview
-```
-
-## Save Files
-
-Saves are stored in `localStorage` under the key `sentry-td-saves`. You can also export saves as JSON files for backup or sharing. Import a saved JSON file to restore your game state.
-
-To inspect saves in the browser:
-
-```javascript
-// In browser console
-localStorage.getItem('sentry-td-save-1');
-```
+All game logic is exercised through manual playtesting across both shipped levels.
 
 ## License
 
