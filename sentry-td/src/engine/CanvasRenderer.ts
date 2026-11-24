@@ -5,6 +5,7 @@ import type {
   Projectile,
   Particle,
   LevelDefinition,
+  DamageNumber,
 } from './types';
 import { getCellsOnPath, getPathLength, isValidPlacement, getOccupiedCells } from './Path';
 
@@ -75,9 +76,11 @@ export interface RendererOptions {
   enemies: Enemy[];
   projectiles: Projectile[];
   particles: Particle[];
+  damageNumbers: DamageNumber[];
   selectedTowerId: string | null;
   hoveredCell: { x: number; y: number } | null;
   selectedTowerTypeId: string | null;
+  shakeIntensity: number;
   onCellClick?: (gridX: number, gridY: number) => void;
 }
 
@@ -103,6 +106,7 @@ export class CanvasRenderer {
       selectedTowerId,
       hoveredCell,
       selectedTowerTypeId,
+      shakeIntensity,
     } = opts;
 
     const { ctx, canvas } = this;
@@ -114,6 +118,16 @@ export class CanvasRenderer {
     if (canvas.width !== canvasW || canvas.height !== canvasH) {
       canvas.width = canvasW;
       canvas.height = canvasH;
+    }
+
+    // ── Screen shake offset ──────────────────────────────────────────────
+    let shakeX = 0;
+    let shakeY = 0;
+    if (shakeIntensity > 0.5) {
+      shakeX = (Math.random() - 0.5) * shakeIntensity * 2;
+      shakeY = (Math.random() - 0.5) * shakeIntensity * 2;
+      ctx.save();
+      ctx.translate(shakeX, shakeY);
     }
 
     // ── Clear ──────────────────────────────────────────────────────────────
@@ -529,11 +543,29 @@ export class CanvasRenderer {
     }
     ctx.globalAlpha = 1;
 
+    // ── Damage numbers ─────────────────────────────────────────────────────
+    for (const dn of damageNumbers) {
+      if (!dn.alive) continue;
+      const alpha = dn.life / dn.maxLife;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = dn.color;
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`-${dn.value.toFixed(0)}`, dn.x, dn.y);
+    }
+    ctx.globalAlpha = 1;
+
     // ── UI Overlay (HUD) ───────────────────────────────────────────────────
     this.drawHUD(ctx, gameState, level, canvasW, canvasH);
 
     // ── Phase overlays ─────────────────────────────────────────────────────
     this.drawPhaseOverlay(ctx, gameState, canvasW, canvasH);
+
+    // ── Restore screen shake offset ──────────────────────────────────────
+    if (shakeIntensity > 0.5) {
+      ctx.restore();
+    }
   }
 
   // ── HUD ──────────────────────────────────────────────────────────────────

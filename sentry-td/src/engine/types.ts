@@ -128,6 +128,7 @@ export interface Projectile {
   specialEffect?: string;
   pierce: number; // how many enemies it can hit (0 = single target)
   hitIds: Set<string>; // enemies already hit by this projectile
+  splashRadius?: number; // radius for splash damage
 }
 
 // Particle for visual effects
@@ -141,6 +142,18 @@ export interface Particle {
   maxLife: number;
   color: string;
   size: number;
+  alive: boolean;
+}
+
+// Floating damage number for visual feedback
+export interface DamageNumber {
+  id: string;
+  x: number;
+  y: number;
+  value: number;
+  life: number;
+  maxLife: number;
+  color: string;
   alive: boolean;
 }
 

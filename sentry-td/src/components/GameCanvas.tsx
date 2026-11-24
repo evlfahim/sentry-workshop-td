@@ -22,10 +22,12 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
   const enemies = useEngineStore((s) => s.enemies);
   const projectiles = useEngineStore((s) => s.projectiles);
   const particles = useEngineStore((s) => s.particles);
+  const damageNumbers = useEngineStore((s) => s.damageNumbers);
   const currentWave = useEngineStore((s) => s.currentWave);
   const canvasWidth = useEngineStore((s) => s.canvasWidth);
   const canvasHeight = useEngineStore((s) => s.canvasHeight);
   const selectedTowerTypeId = useEngineStore((s) => s.selectedTowerTypeId);
+  const shakeIntensity = useEngineStore((s) => s.shakeIntensity);
   const setSelectedTowerTypeId = useEngineStore((s) => s.setSelectedTowerTypeId);
 
   // Set current wave in game state for HUD display
@@ -62,6 +64,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
         enemies: [],
         projectiles: [],
         particles: [],
+        damageNumbers: [],
         currentWave: 0,
         waveProgress: 0,
         currentSpawnIndex: 0,
@@ -189,9 +192,11 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
         enemies,
         projectiles,
         particles,
+        damageNumbers,
         selectedTowerId: selectedTowerIdRef.current,
         hoveredCell: hoveredCellRef.current,
         selectedTowerTypeId,
+        shakeIntensity,
       });
 
       rafId = requestAnimationFrame(render);
@@ -199,7 +204,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
 
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [level, gameState, towers, enemies, projectiles, particles, selectedTowerTypeId]);
+  }, [level, gameState, towers, enemies, projectiles, particles, damageNumbers, selectedTowerTypeId, shakeIntensity]);
 
   // If no level loaded yet, show a loading state
   if (!level) {
