@@ -1,0 +1,1 @@
+- 2026-11-24 06:06 Step 1 done: Step 1 complete: Vite React+TS project scaffolded, Tailwind CSS v4 configured, dependencies installed, build and dev server verified. The project is at `sentry-td/` with a working dev server on port 5173.
