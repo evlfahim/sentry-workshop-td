@@ -438,10 +438,16 @@ interface EngineStore {
   // UI state
   selectedTowerTypeId: string | null;
   setSelectedTowerTypeId: (id: string | null) => void;
+  selectedTowerId: string | null;
+  setSelectedTowerId: (id: string | null) => void;
 
   // Save/Load
   saveGame: () => import('./types').SaveGame;
   loadGame: (save: import('./types').SaveGame) => void;
+
+  // Tower upgrade / sell
+  upgradeTower: (towerId: string) => void;
+  sellTower: (towerId: string) => void;
 
   // Tick — the main game loop entry point
   tick: (dt: number) => void;
@@ -511,6 +517,9 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
   selectedTowerTypeId: null,
   setSelectedTowerTypeId: (id) => set({ selectedTowerTypeId: id }),
 
+  selectedTowerId: null,
+  setSelectedTowerId: (id) => set({ selectedTowerId: id }),
+
   saveGame: () => {
     const s = get();
     return {
@@ -539,6 +548,68 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
       waveProgress: save.waveProgress,
       currentSpawnIndex: save.currentSpawnIndex,
       currentSpawnCount: save.currentSpawnCount,
+    });
+  },
+
+  // ── Tower upgrade / sell ───────────────────────────────────────────────
+
+  upgradeTower: (towerId: string) => {
+    const state = get();
+    if (!state.level) return;
+
+    const tower = state.towers.find((t) => t.id === towerId);
+    if (!tower) return;
+
+    const towerType = state.level.towerTypes.find((t) => t.id === tower.typeId);
+    if (!towerType) return;
+
+    // Check if max level
+    if (tower.level >= towerType.maxLevel) return;
+
+    // Get upgrade cost for current level (upgradeCosts is 0-indexed for level 1→2, 2→3, etc.)
+    const upgradeCost = towerType.upgradeCosts[tower.level - 1];
+    if (upgradeCost === undefined) return;
+
+    // Check gold
+    if (state.gameState.gold < upgradeCost) return;
+
+    // Apply upgrade
+    const upgradedTower = { ...tower, level: tower.level + 1 };
+    set({
+      towers: state.towers.map((t) => (t.id === towerId ? upgradedTower : t)),
+      gameState: {
+        ...state.gameState,
+        gold: state.gameState.gold - upgradeCost,
+      },
+    });
+  },
+
+  sellTower: (towerId: string) => {
+    const state = get();
+    if (!state.level) return;
+
+    const tower = state.towers.find((t) => t.id === towerId);
+    if (!tower) return;
+
+    const towerType = state.level.towerTypes.find((t) => t.id === tower.typeId);
+    if (!towerType) return;
+
+    // Calculate refund: 50% of original cost + 50% of all upgrade costs spent
+    let refund = Math.floor(towerType.cost * 0.5);
+    for (let i = 0; i < tower.level - 1; i++) {
+      const cost = towerType.upgradeCosts[i];
+      if (cost !== undefined) {
+        refund += Math.floor(cost * 0.5);
+      }
+    }
+
+    set({
+      towers: state.towers.filter((t) => t.id !== towerId),
+      gameState: {
+        ...state.gameState,
+        gold: state.gameState.gold + refund,
+      },
+      selectedTowerId: null,
     });
   },
 

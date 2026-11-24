@@ -562,6 +562,14 @@ export class CanvasRenderer {
     // ── UI Overlay (HUD) ───────────────────────────────────────────────────
     this.drawHUD(ctx, gameState, level, canvasW, canvasH, currentWave);
 
+    // ── Upgrade Panel ──────────────────────────────────────────────────────
+    if (selectedTowerId) {
+      const tower = towers.find((t) => t.id === selectedTowerId);
+      if (tower) {
+        this.drawUpgradePanel(ctx, tower, level, gameState, canvasW, canvasH);
+      }
+    }
+
     // ── Phase overlays ─────────────────────────────────────────────────────
     this.drawPhaseOverlay(ctx, gameState, canvasW, canvasH);
 
@@ -676,5 +684,200 @@ export class CanvasRenderer {
       ctx.font = '18px sans-serif';
       ctx.fillText(`Score: ${gameState.score}`, canvasW / 2, canvasH / 2 + 20);
     }
+  }
+
+  // ── Upgrade Panel ──────────────────────────────────────────────────────────
+
+  private drawUpgradePanel(
+    ctx: CanvasRenderingContext2D,
+    tower: Tower,
+    level: LevelDefinition,
+    gameState: GameState,
+    _canvasW: number,
+    _canvasH: number,
+  ) {
+    const towerType = level.towerTypes.find((t) => t.id === tower.typeId);
+    if (!towerType) return;
+
+    const panelWidth = 220;
+    const panelHeight = 280;
+    const panelX = _canvasW - panelWidth - 10;
+    const panelY = 40;
+
+    // Panel background
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    drawRoundRect(ctx, panelX, panelY, panelWidth, panelHeight, 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
+    ctx.lineWidth = 1;
+    drawRoundRect(ctx, panelX, panelY, panelWidth, panelHeight, 8);
+    ctx.stroke();
+
+    let y = panelY + 16;
+    const padX = panelX + 12;
+
+    // Tower name and level
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`${towerType.name} Lv.${tower.level}`, padX, y);
+    y += 20;
+
+    // Tower color indicator
+    ctx.fillStyle = towerType.color;
+    ctx.beginPath();
+    ctx.arc(padX + 8, y + 6, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Description
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px sans-serif';
+    ctx.fillText(towerType.description, padX + 18, y);
+    y += 32;
+
+    // Divider
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(panelX + 8, y);
+    ctx.lineTo(panelX + panelWidth - 8, y);
+    ctx.stroke();
+    y += 8;
+
+    // Stats
+    ctx.font = '12px monospace';
+    ctx.textBaseline = 'top';
+
+    // Damage
+    const currentDamage = towerType.damage * (1 + (tower.level - 1) * 0.2);
+    ctx.fillStyle = '#f87171';
+    ctx.fillText(`DMG: ${currentDamage.toFixed(1)}`, padX, y);
+    y += 18;
+
+    // Range
+    const currentRange = towerType.range * (1 + (tower.level - 1) * 0.1);
+    ctx.fillStyle = '#60a5fa';
+    ctx.fillText(`RNG: ${currentRange.toFixed(0)}`, padX, y);
+    y += 18;
+
+    // Fire Rate
+    const currentFireRate = towerType.fireRate * (1 + (tower.level - 1) * 0.15);
+    ctx.fillStyle = '#34d399';
+    ctx.fillText(`SPD: ${currentFireRate.toFixed(2)}/s`, padX, y);
+    y += 18;
+
+    // Projectile Speed
+    const currentProjSpeed = towerType.projectileSpeed * (1 + (tower.level - 1) * 0.05);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(`VEL: ${currentProjSpeed.toFixed(0)}`, padX, y);
+    y += 18;
+
+    // Kills
+    ctx.fillStyle = '#a3a3a3';
+    ctx.fillText(`Kills: ${tower.kills}`, padX, y);
+    y += 18;
+
+    // Total Damage
+    ctx.fillText(`Dmg: ${tower.totalDamageDealt.toFixed(0)}`, padX, y);
+    y += 24;
+
+    // Divider
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(panelX + 8, y);
+    ctx.lineTo(panelX + panelWidth - 8, y);
+    ctx.stroke();
+    y += 8;
+
+    // Upgrade button
+    if (tower.level < towerType.maxLevel) {
+      const upgradeCost = towerType.upgradeCosts[tower.level - 1];
+      const canAfford = gameState.gold >= upgradeCost;
+
+      const btnY = y;
+      const btnH = 32;
+      const btnW = panelWidth - 24;
+      const btnX = panelX + 12;
+
+      // Button background
+      ctx.fillStyle = canAfford ? 'rgba(34, 197, 94, 0.2)' : 'rgba(100, 116, 139, 0.2)';
+      drawRoundRect(ctx, btnX, btnY, btnW, btnH, 4);
+      ctx.fill();
+      ctx.strokeStyle = canAfford ? 'rgba(34, 197, 94, 0.6)' : 'rgba(100, 116, 139, 0.3)';
+      ctx.lineWidth = 1;
+      drawRoundRect(ctx, btnX, btnY, btnW, btnH, 4);
+      ctx.stroke();
+
+      // Button text
+      ctx.fillStyle = canAfford ? '#22c55e' : '#64748b';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`Upgrade (${upgradeCost}g)`, btnX + btnW / 2, btnY + btnH / 2);
+
+      // Store button bounds for click detection
+      (this as any)._upgradeBtnBounds = { x: btnX, y: btnY, w: btnW, h: btnH };
+
+      y += btnH + 8;
+    } else {
+      // Max level indicator
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText('★ MAX LEVEL ★', panelX + panelWidth / 2, y);
+      y += 20;
+    }
+
+    // Divider
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(panelX + 8, y);
+    ctx.lineTo(panelX + panelWidth - 8, y);
+    ctx.stroke();
+    y += 8;
+
+    // Sell button
+    let refund = Math.floor(towerType.cost * 0.5);
+    for (let i = 0; i < tower.level - 1; i++) {
+      const cost = towerType.upgradeCosts[i];
+      if (cost !== undefined) {
+        refund += Math.floor(cost * 0.5);
+      }
+    }
+
+    const sellBtnY = y;
+    const sellBtnH = 32;
+    const sellBtnW = panelWidth - 24;
+    const sellBtnX = panelX + 12;
+
+    // Button background
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.15)';
+    drawRoundRect(ctx, sellBtnX, sellBtnY, sellBtnW, sellBtnH, 4);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.5)';
+    ctx.lineWidth = 1;
+    drawRoundRect(ctx, sellBtnX, sellBtnY, sellBtnW, sellBtnH, 4);
+    ctx.stroke();
+
+    // Button text
+    ctx.fillStyle = '#ef4444';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`Sell (+${refund}g)`, sellBtnX + sellBtnW / 2, sellBtnY + sellBtnH / 2);
+
+    // Store sell button bounds
+    (this as any)._sellBtnBounds = { x: sellBtnX, y: sellBtnY, w: sellBtnW, h: sellBtnH };
+
+    // Close hint
+    ctx.fillStyle = '#64748b';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText('Click tower again to close', panelX + panelWidth / 2, panelY + panelHeight - 16);
   }
 }

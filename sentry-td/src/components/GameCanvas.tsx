@@ -12,7 +12,6 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
   void _onStartLevel;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<CanvasRenderer | null>(null);
-  const selectedTowerIdRef = useRef<string | null>(null);
   const hoveredCellRef = useRef<{ x: number; y: number } | null>(null);
 
   // Read all state from the store (these will trigger re-renders when changed)
@@ -27,8 +26,12 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
   const canvasWidth = useEngineStore((s) => s.canvasWidth);
   const canvasHeight = useEngineStore((s) => s.canvasHeight);
   const selectedTowerTypeId = useEngineStore((s) => s.selectedTowerTypeId);
+  const selectedTowerId = useEngineStore((s) => s.selectedTowerId);
   const shakeIntensity = useEngineStore((s) => s.shakeIntensity);
   const setSelectedTowerTypeId = useEngineStore((s) => s.setSelectedTowerTypeId);
+  const setSelectedTowerId = useEngineStore((s) => s.setSelectedTowerId);
+  const upgradeTower = useEngineStore((s) => s.upgradeTower);
+  const sellTower = useEngineStore((s) => s.sellTower);
 
   // Set current wave in game state for HUD display
   useEffect(() => {
@@ -72,6 +75,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
         spawnTimer: 0,
         waveActive: true,
         selectedTowerTypeId: null,
+        selectedTowerId: null,
       });
       // Start first wave
       const firstWave = lvl.waves[0];
@@ -110,7 +114,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
     [level],
   );
 
-  // Click handler for tower placement / selection
+  // Click handler for tower placement / selection / upgrade panel
   const handleClick = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
       if (!canvasRef.current || !level) return;
@@ -119,6 +123,25 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
       const scaleY = canvasRef.current.height / rect.height;
       const mx = (e.clientX - rect.left) * scaleX;
       const my = (e.clientY - rect.top) * scaleY;
+
+      // Check if we clicked on the upgrade panel buttons
+      const renderer = rendererRef.current;
+      if (renderer && selectedTowerId) {
+        const upgradeBtn = (renderer as any)._upgradeBtnBounds;
+        const sellBtn = (renderer as any)._sellBtnBounds;
+
+        if (upgradeBtn && mx >= upgradeBtn.x && mx <= upgradeBtn.x + upgradeBtn.w && my >= upgradeBtn.y && my <= upgradeBtn.y + upgradeBtn.h) {
+          upgradeTower(selectedTowerId);
+          return;
+        }
+
+        if (sellBtn && mx >= sellBtn.x && mx <= sellBtn.x + sellBtn.w && my >= sellBtn.y && my <= sellBtn.y + sellBtn.h) {
+          sellTower(selectedTowerId);
+          return;
+        }
+      }
+
+      // Otherwise, check canvas grid coordinates
       const { cellSize, gridSize, waypoints: _waypoints } = level;
       const gx = Math.floor(mx / cellSize);
       const gy = Math.floor(my / cellSize);
@@ -129,8 +152,9 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
           (t) => t.gridX === gx && t.gridY === gy,
         );
         if (clickedTower) {
-          selectedTowerIdRef.current =
-            selectedTowerIdRef.current === clickedTower.id ? null : clickedTower.id;
+          setSelectedTowerId(
+            selectedTowerId === clickedTower.id ? null : clickedTower.id,
+          );
           return;
         }
 
@@ -167,11 +191,11 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
             }
           }
         } else {
-          selectedTowerIdRef.current = null;
+          setSelectedTowerId(null);
         }
       }
     },
-    [level, towers, selectedTowerTypeId],
+    [level, towers, selectedTowerTypeId, selectedTowerId, upgradeTower, sellTower, setSelectedTowerId],
   );
 
   // Render loop using requestAnimationFrame
@@ -193,7 +217,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
         projectiles,
         particles,
         damageNumbers,
-        selectedTowerId: selectedTowerIdRef.current,
+        selectedTowerId,
         hoveredCell: hoveredCellRef.current,
         selectedTowerTypeId,
         shakeIntensity,
@@ -205,7 +229,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
 
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
-  }, [level, gameState, towers, enemies, projectiles, particles, damageNumbers, selectedTowerTypeId, shakeIntensity]);
+  }, [level, gameState, towers, enemies, projectiles, particles, damageNumbers, selectedTowerId, selectedTowerTypeId, shakeIntensity, currentWave]);
 
   // If no level loaded yet, show a loading state
   if (!level) {
@@ -254,7 +278,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
                 setSelectedTowerTypeId(
                   selectedTowerTypeId === towerType.id ? null : towerType.id,
                 );
-                selectedTowerIdRef.current = null;
+                setSelectedTowerId(null);
               }}
               disabled={!canAfford}
             >
