@@ -28,7 +28,7 @@ React 18, TypeScript, Vite, Canvas 2D, Zustand, Tailwind CSS, LocalStorage API
 - [x] 3. Define TypeScript interfaces for `Tower`, `Enemy`, `Projectile`, and `Level`, and implement a basic Canvas renderer
 - [x] 4. Implement a pathfinding system using waypoint arrays and render level paths, base, and spawn points
 - [x] 5. Build the tower placement UI allowing players to select and place towers on valid grid cells with cost validation
-- [ ] 6. Add enemy spawning logic with wave data structures and movement interpolation along paths
+- [x] 6. Add enemy spawning logic with wave data structures and movement interpolation along paths
 - [ ] 7. Implement the combat system: tower targeting, projectile creation, collision detection, and damage application
 - [ ] 8. Create the upgrade system UI and logic, allowing players to spend currency to enhance tower stats and unlock abilities
 - [ ] 9. Develop the smart wave manager that introduces enemy variants (fast, armored, flying) and adjusts spawn rates based on player performance

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { GameState, Tower, Enemy, Projectile, Particle, LevelDefinition } from './types';
+import { processSpawning, checkWaveAdvance, updateEnemyMovement } from './WaveSpawner';
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -28,94 +29,6 @@ function getTowerFireRate(tower: Tower, level: LevelDefinition): number {
 }
 
 // ─── Systems (pure functions) ─────────────────────────────────────────────────
-
-/** Move all enemies along their waypoint paths */
-function updateEnemies(
-  enemies: Enemy[],
-  level: LevelDefinition,
-  dt: number,
-): { enemies: Enemy[]; reachedCount: number } {
-  const reachedCounters: Record<string, number> = {};
-
-  const updated = enemies.map((enemy) => {
-    if (!enemy.alive || enemy.reachedEnd) {
-      if (enemy.alive && enemy.reachedEnd) {
-        reachedCounters[enemy.id] = (reachedCounters[enemy.id] || 0) + 1;
-      }
-      return enemy;
-    }
-
-    let currentSpeed = enemy.speed;
-    let frozen = enemy.frozen;
-    let slowed = enemy.slowed;
-    let slowFactor = enemy.slowFactor;
-
-    if (frozen > 0) {
-      frozen -= dt;
-      if (frozen <= 0) {
-        frozen = 0;
-      } else {
-        currentSpeed = 0;
-      }
-    } else if (slowed > 0) {
-      slowed -= dt;
-      if (slowed <= 0) {
-        slowed = 0;
-        slowFactor = 1;
-      }
-      currentSpeed = enemy.speed * slowFactor;
-    }
-
-    const waypoints = level.waypoints;
-    if (waypoints.length === 0) return enemy;
-
-    const currentWP = waypoints[enemy.waypointIndex];
-    const nextIdx = enemy.waypointIndex + 1;
-
-    if (nextIdx >= waypoints.length) {
-      // Reached end
-      return { ...enemy, alive: false, reachedEnd: true };
-    }
-
-    const nextWP = waypoints[nextIdx];
-    const dx = nextWP.x - currentWP.x;
-    const dy = nextWP.y - currentWP.y;
-    const dist = Math.sqrt(dx * dx + dy * dy);
-
-    if (dist === 0) {
-      return { ...enemy, waypointIndex: nextIdx, waypointProgress: 0 };
-    }
-
-    const moveAmount = (currentSpeed * dt) / dist;
-    const newProgress = enemy.waypointProgress + moveAmount;
-
-    if (newProgress >= 1) {
-      return {
-        ...enemy,
-        waypointIndex: nextIdx,
-        waypointProgress: 0,
-        x: nextWP.x,
-        y: nextWP.y,
-        frozen,
-        slowed,
-        slowFactor,
-      };
-    }
-
-    return {
-      ...enemy,
-      x: currentWP.x + dx * newProgress,
-      y: currentWP.y + dy * newProgress,
-      waypointProgress: newProgress,
-      frozen,
-      slowed,
-      slowFactor,
-    };
-  });
-
-  const reachedCount = Object.values(reachedCounters).reduce((a, b) => a + b, 0);
-  return { enemies: updated, reachedCount };
-}
 
 /** Towers find targets and fire projectiles */
 function updateTowers(
@@ -200,17 +113,11 @@ function updateProjectiles(
     if (dist < target.radius + proj.radius) {
       // Collision — apply damage
       let dmg = proj.damage;
-      // Armor reduction
-      const enemyType = enemies.find((e) => e.id === target.id);
-      if (enemyType) {
-        // We don't have enemy type data here, but we can pass it through
-        // For now just apply raw damage
-      }
       damageEvents.push({ enemyId: target.id, damage: dmg });
 
       if (proj.pierce > 0 && !proj.hitIds.has(target.id)) {
         proj.hitIds.add(target.id);
-        // Continue
+        // Continue to next enemy
         continue;
       }
       // Projectile destroyed
@@ -419,10 +326,10 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
     // Only run simulation if we have a level
     if (!state.level) return;
 
-    // 1. Move enemies
-    const { enemies: movedEnemies, reachedCount } = updateEnemies(
+    // 1. Move enemies along waypoint paths (interpolation)
+    const { enemies: movedEnemies, reachedCount } = updateEnemyMovement(
       state.enemies,
-      state.level,
+      state.level.waypoints,
       scaledDt,
     );
 
@@ -461,81 +368,38 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
     // 5. Update particles
     const updatedParticles = updateParticles(state.particles, scaledDt);
 
-    // 6. Handle wave spawning
-    let spawnTimer = state.spawnTimer;
-    let currentSpawnIndex = state.currentSpawnIndex;
-    let currentSpawnCount = state.currentSpawnCount;
-    let waveActive = state.waveActive;
-    let currentWave = state.currentWave;
+    // 6. Handle wave spawning (spawn enemies from wave definitions)
+    const spawnState = {
+      waveActive: state.waveActive,
+      currentWave: state.currentWave,
+      currentSpawnIndex: state.currentSpawnIndex,
+      currentSpawnCount: state.currentSpawnCount,
+      spawnTimer: state.spawnTimer,
+    };
 
-    if (state.waveActive && state.level) {
-      const wave = state.level.waves[state.currentWave];
-      if (wave) {
-        if (spawnTimer <= 0) {
-          const spawnGroup = wave.enemies[currentSpawnIndex];
-          if (spawnGroup) {
-            if (currentSpawnCount < spawnGroup.count) {
-              const enemyType = state.level?.enemyTypes.find(
-                (et) => et.id === spawnGroup.typeId,
-              );
-              if (enemyType) {
-                const spawnPoint = state.level.spawnPoint;
-                const newEnemy: Enemy = {
-                  id: `enemy-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
-                  typeId: spawnGroup.typeId,
-                  hp: enemyType.hp,
-                  maxHp: enemyType.hp,
-                  x: spawnPoint.x,
-                  y: spawnPoint.y,
-                  radius: enemyType.radius,
-                  waypointIndex: 0,
-                  waypointProgress: 0,
-                  speed: enemyType.speed,
-                  alive: true,
-                  reachedEnd: false,
-                  frozen: 0,
-                  slowed: 0,
-                  slowFactor: 1,
-                };
-                damagedEnemies.push(newEnemy);
-                currentSpawnCount++;
-              }
-              spawnTimer = spawnGroup.interval;
-            } else {
-              currentSpawnIndex++;
-              currentSpawnCount = 0;
-              if (currentSpawnIndex < wave.enemies.length) {
-                spawnTimer = wave.enemies[currentSpawnIndex].interval;
-              } else {
-                waveActive = false;
-                currentWave++;
-              }
-            }
-          }
-        }
-      }
+    const { enemies: spawnedEnemies, spawnState: newSpawnState, waveCompleted } = processSpawning(
+      damagedEnemies,
+      spawnState,
+      {
+        waves: state.level.waves,
+        enemyTypes: state.level.enemyTypes,
+        spawnPoint: state.level.spawnPoint,
+      },
+      scaledDt,
+    );
+
+    // 7. Check if wave should advance to next
+    let finalSpawnState = newSpawnState;
+    if (waveCompleted) {
+      finalSpawnState = checkWaveAdvance(newSpawnState, spawnedEnemies, state.level.waves.length);
     }
 
-    // Auto-start next wave when all enemies are dead
-    if (!state.waveActive && state.level && state.currentWave < state.level.waves.length) {
-      const aliveEnemies = damagedEnemies.filter((e) => e.alive && !e.reachedEnd);
-      if (aliveEnemies.length === 0) {
-        const nextWave = state.level.waves[state.currentWave];
-        if (nextWave) {
-          waveActive = true;
-          currentSpawnIndex = 0;
-          currentSpawnCount = 0;
-          spawnTimer = nextWave.enemies[0]?.interval ?? 1;
-        }
-      }
-    }
-
-    // 7. Apply gold / lives / score
+    // 8. Apply gold / lives / score
     const newLives = state.gameState.lives - reachedCount;
     const newGold = state.gameState.gold + totalReward;
     const newScore = state.gameState.score + kills * 10;
 
-    // 8. Check game over / level complete
+    // 9. Check game over / level complete
     let newPhase: GameState['phase'] = state.gameState.phase;
     let newRunning: boolean = state.gameState.running;
 
@@ -544,17 +408,17 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
       newRunning = false;
     } else if (
       state.level &&
-      state.currentWave >= state.level.waves.length &&
-      !waveActive
+      finalSpawnState.currentWave >= state.level.waves.length &&
+      !finalSpawnState.waveActive
     ) {
-      const aliveEnemies = damagedEnemies.filter((e) => e.alive && !e.reachedEnd);
+      const aliveEnemies = spawnedEnemies.filter((e) => e.alive && !e.reachedEnd);
       if (aliveEnemies.length === 0) {
         newPhase = 'levelComplete';
         newRunning = false;
       }
     }
 
-    // 9. Update state
+    // 10. Update state
     set({
       gameState: {
         phase: newPhase as GameState['phase'],
@@ -567,15 +431,15 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
         deltaTime: state.gameState.deltaTime,
         gameTime: state.gameState.gameTime,
       },
-      enemies: damagedEnemies,
+      enemies: spawnedEnemies,
       towers: firedTowers,
       projectiles: finalProjectiles,
       particles: updatedParticles,
-      currentWave,
-      currentSpawnIndex,
-      currentSpawnCount,
-      spawnTimer,
-      waveActive,
+      currentWave: finalSpawnState.currentWave,
+      currentSpawnIndex: finalSpawnState.currentSpawnIndex,
+      currentSpawnCount: finalSpawnState.currentSpawnCount,
+      spawnTimer: finalSpawnState.spawnTimer,
+      waveActive: finalSpawnState.waveActive,
     });
   },
 }));
