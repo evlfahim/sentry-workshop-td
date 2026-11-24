@@ -35,6 +35,6 @@ React 18, TypeScript, Vite, Canvas 2D, Zustand, Tailwind CSS, LocalStorage API
 - [x] 10. Add the save game module using `localStorage` for auto-saves and manual save/load buttons with JSON serialization
 - [x] 11. Polish the game with particle effects, screen shake, sound placeholders, and responsive UI scaling
 - [x] 12. Write the `README.md` with installation instructions, gameplay guide, and a section on how to extract the game engine as a standalone plugin
-- [ ] 13. Fix: `npm install` — succeeds
+- [x] 13. Fix: `npm install` — succeeds
 - [ ] 14. Fix: `npx tsc --noEmit` — passes (exit code 0)
 - [ ] 15. Fix: `npm run build` — succeeds (270KB JS, 19KB CSS)
