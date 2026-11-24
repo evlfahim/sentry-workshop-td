@@ -37,10 +37,10 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
 
   // Initialize renderer once
   useEffect(() => {
-    if (canvasRef.current && level) {
-      rendererRef.current = new CanvasRenderer({ canvas: canvasRef.current, level });
+    if (canvasRef.current) {
+      rendererRef.current = new CanvasRenderer({ canvas: canvasRef.current });
     }
-  }, [level]);
+  }, []);
 
   // Start level handler
   const handleStartLevel = useCallback(
@@ -197,6 +197,7 @@ export function GameCanvas({ _onStartLevel }: GameCanvasProps) {
         hoveredCell: hoveredCellRef.current,
         selectedTowerTypeId,
         shakeIntensity,
+        currentWave,
       });
 
       rafId = requestAnimationFrame(render);

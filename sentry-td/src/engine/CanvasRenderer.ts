@@ -81,6 +81,7 @@ export interface RendererOptions {
   hoveredCell: { x: number; y: number } | null;
   selectedTowerTypeId: string | null;
   shakeIntensity: number;
+  currentWave: number;
   onCellClick?: (gridX: number, gridY: number) => void;
 }
 
@@ -88,7 +89,7 @@ export class CanvasRenderer {
   private ctx: CanvasRenderingContext2D;
   private canvas: HTMLCanvasElement;
 
-  constructor(opts: RendererOptions) {
+  constructor(opts: { canvas: HTMLCanvasElement }) {
     this.canvas = opts.canvas;
     this.ctx = this.canvas.getContext('2d')!;
   }
@@ -103,10 +104,12 @@ export class CanvasRenderer {
       enemies,
       projectiles,
       particles,
+      damageNumbers,
       selectedTowerId,
       hoveredCell,
       selectedTowerTypeId,
       shakeIntensity,
+      currentWave,
     } = opts;
 
     const { ctx, canvas } = this;
@@ -557,7 +560,7 @@ export class CanvasRenderer {
     ctx.globalAlpha = 1;
 
     // ── UI Overlay (HUD) ───────────────────────────────────────────────────
-    this.drawHUD(ctx, gameState, level, canvasW, canvasH);
+    this.drawHUD(ctx, gameState, level, canvasW, canvasH, currentWave);
 
     // ── Phase overlays ─────────────────────────────────────────────────────
     this.drawPhaseOverlay(ctx, gameState, canvasW, canvasH);
@@ -576,6 +579,7 @@ export class CanvasRenderer {
     level: LevelDefinition,
     canvasW: number,
     _canvasH: number,
+    currentWave: number,
   ) {
     const hudH = 32;
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -610,7 +614,7 @@ export class CanvasRenderer {
     // Wave
     ctx.fillStyle = '#a3a3a3';
     ctx.fillText(
-      `Wave ${gameState.currentWave + 1}/${level.waves.length}`,
+      `Wave ${currentWave + 1}/${level.waves.length}`,
       x,
       hudH / 2,
     );

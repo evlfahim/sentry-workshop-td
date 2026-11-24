@@ -6,9 +6,8 @@ import type {
   Projectile,
   Particle,
   LevelDefinition,
-  TowerType,
-  EnemyType,
   DamageNumber,
+  EnemyType,
 } from './types';
 import { processSpawning, checkWaveAdvance, updateEnemyMovement } from './WaveSpawner';
 
@@ -228,6 +227,7 @@ function updateProjectiles(
   projectiles: Projectile[],
   enemies: Enemy[],
   dt: number,
+  enemyTypes: EnemyType[] = [],
 ): {
   projectiles: Projectile[];
   damageEvents: { enemyId: string; damage: number }[];
@@ -241,117 +241,119 @@ function updateProjectiles(
     if (!proj.alive) continue;
 
     const target = enemies.find((e) => e.id === proj.targetId);
-    let targetAlive = target && target.alive && !target.reachedEnd;
-
-    if (targetAlive) {
-      const dx = target.x - proj.x;
-      const dy = target.y - proj.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-
-      if (dist < target.radius + proj.radius) {
-        // ── Collision: apply damage ──
-        const enemyType = enemies.find(
-          (e) => e.id === proj.targetId,
-        );
-        const armor = enemyType?.armor ?? 0;
-        let dmg = proj.damage * (1 - armor);
-        if (dmg < 0.1) dmg = 0.1; // minimum damage
-
-        damageEvents.push({ enemyId: target.id, damage: dmg });
-
-        // Apply slow effect
-        if (proj.specialEffect === 'slow' && target.alive) {
-          target.slowed = 2;
-          target.slowFactor = 0.4;
-        }
-
-        // Hit particles
-        newParticles.push(
-          ...spawnHitParticles(target.x, target.y, proj.color, 5),
-        );
-
-        // Splash damage
-        if (proj.specialEffect === 'splash' && proj.splashRadius) {
-          for (const enemy of enemies) {
-            if (
-              enemy.id === target.id ||
-              !enemy.alive ||
-              enemy.reachedEnd
-            )
-              continue;
-            const splashDist = distance(
-              { x: target.x, y: target.y },
-              { x: enemy.x, y: enemy.y },
-            );
-            if (splashDist <= proj.splashRadius) {
-              const splashDmg =
-                proj.damage * 0.5 * (1 - (enemyType?.armor ?? 0));
-              if (splashDmg >= 0.1) {
-                damageEvents.push({
-                  enemyId: enemy.id,
-                  damage: splashDmg,
-                });
-              }
-            }
-          }
-          // Splash visual
-          newParticles.push(
-            ...spawnSplashParticles(
-              target.x,
-              target.y,
-              proj.splashRadius,
-            ),
-          );
-        }
-
-        // Piercing: continue to next enemy
-        if (proj.pierce > 0 && !proj.hitIds.has(target.id)) {
-          proj.hitIds.add(target.id);
-          // Find next valid target
-          let nextTarget: Enemy | null = null;
-          let nextDist = Infinity;
-          for (const enemy of enemies) {
-            if (
-              !enemy.alive ||
-              enemy.reachedEnd ||
-              proj.hitIds.has(enemy.id)
-            )
-              continue;
-            const d = distance(
-              { x: proj.x, y: proj.y },
-              { x: enemy.x, y: enemy.y },
-            );
-            if (d < nextDist) {
-              nextDist = d;
-              nextTarget = enemy;
-            }
-          }
-          if (nextTarget) {
-            proj.targetId = nextTarget.id;
-            aliveProjectiles.push(proj);
-          }
-          // If no more targets, projectile dissipates (particles already spawned)
-          continue;
-        }
-
-        // Projectile destroyed after single target or no more pierce
-        continue;
-      }
-
-      // ── Move toward target ──
-      const moveAmount = (proj.speed * dt) / Math.max(dist, 1);
-      aliveProjectiles.push({
-        ...proj,
-        x: proj.x + dx * moveAmount,
-        y: proj.y + dy * moveAmount,
-      });
-    } else {
+    if (!target || !target.alive || target.reachedEnd) {
       // Target is dead — projectile dissipates
       newParticles.push(
         ...spawnHitParticles(proj.x, proj.y, '#888888', 2),
       );
-      // Don't add to aliveProjectiles — it dissipates
+      continue;
     }
+
+    const dx = target.x - proj.x;
+    const dy = target.y - proj.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+
+    if (dist < target.radius + proj.radius) {
+      // ── Collision: apply damage ──
+      const targetEnemyType = enemyTypes.find(
+        (et) => et.id === target.typeId,
+      );
+      const armor = targetEnemyType?.armor ?? 0;
+      let dmg = proj.damage * (1 - armor);
+      if (dmg < 0.1) dmg = 0.1; // minimum damage
+
+      damageEvents.push({ enemyId: target.id, damage: dmg });
+
+      // Apply slow effect
+      if (proj.specialEffect === 'slow') {
+        target.slowed = 2;
+        target.slowFactor = 0.4;
+      }
+
+      // Hit particles
+      newParticles.push(
+        ...spawnHitParticles(target.x, target.y, proj.color, 5),
+      );
+
+      // Splash damage
+      if (proj.specialEffect === 'splash' && proj.splashRadius) {
+        for (const enemy of enemies) {
+          if (
+            enemy.id === target.id ||
+            !enemy.alive ||
+            enemy.reachedEnd
+          )
+            continue;
+          const splashDist = distance(
+            { x: target.x, y: target.y },
+            { x: enemy.x, y: enemy.y },
+          );
+          if (splashDist <= proj.splashRadius) {
+            const splashEnemyType = enemyTypes.find(
+              (et) => et.id === enemy.typeId,
+            );
+            const splashArmor = splashEnemyType?.armor ?? 0;
+            const splashDmg =
+              proj.damage * 0.5 * (1 - splashArmor);
+            if (splashDmg >= 0.1) {
+              damageEvents.push({
+                enemyId: enemy.id,
+                damage: splashDmg,
+              });
+            }
+          }
+        }
+        // Splash visual
+        newParticles.push(
+          ...spawnSplashParticles(
+            target.x,
+            target.y,
+            proj.splashRadius,
+          ),
+        );
+      }
+
+      // Piercing: continue to next enemy
+      if (proj.pierce > 0 && !proj.hitIds.has(target.id)) {
+        proj.hitIds.add(target.id);
+        // Find next valid target
+        let nextTarget: Enemy | null = null;
+        let nextDist = Infinity;
+        for (const enemy of enemies) {
+          if (
+            !enemy.alive ||
+            enemy.reachedEnd ||
+            proj.hitIds.has(enemy.id)
+          )
+            continue;
+          const d = distance(
+            { x: proj.x, y: proj.y },
+            { x: enemy.x, y: enemy.y },
+          );
+          if (d < nextDist) {
+            nextDist = d;
+            nextTarget = enemy;
+          }
+        }
+        if (nextTarget) {
+          proj.targetId = nextTarget.id;
+          aliveProjectiles.push(proj);
+        }
+        // If no more targets, projectile dissipates (particles already spawned)
+        continue;
+      }
+
+      // Projectile destroyed after single target or no more pierce
+      continue;
+    }
+
+    // ── Move toward target ──
+    const moveAmount = (proj.speed * dt) / Math.max(dist, 1);
+    aliveProjectiles.push({
+      ...proj,
+      x: proj.x + dx * moveAmount,
+      y: proj.y + dy * moveAmount,
+    });
   }
 
   return {
@@ -576,7 +578,7 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
       projectiles: finalProjectiles,
       damageEvents,
       particles: hitParticles,
-    } = updateProjectiles(newProjectiles, movedEnemies, scaledDt);
+    } = updateProjectiles(newProjectiles, movedEnemies, scaledDt, state.level?.enemyTypes ?? []);
 
     // 4. Apply damage to enemies (armor already applied in projectiles)
     let totalReward = 0;
@@ -702,7 +704,7 @@ export const useEngineStore = create<EngineStore>((set, get) => ({
 
     // 9. Check game over / level complete
     let newPhase: GameState['phase'] = state.gameState.phase;
-    let newRunning = state.gameState.running;
+    let newRunning: boolean = state.gameState.running;
 
     if (newLives <= 0) {
       newPhase = 'gameOver';
